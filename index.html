@@ -937,11 +937,241 @@ function summarizeData(obj){
   if(obj.pets)Object.keys(obj.pets).forEach(function(k){if(obj.pets[k]&&obj.pets[k].species)pets++;});
   return "家人："+names+" · 練習紀錄 "+atts+" 題 · 上課 "+sess+" 次 · 寵物 "+pets+" 隻";
 }
+
+/* ---------- per-person merge (import + cloud sync) ----------
+   Sisters may practise on different devices, so a whole-record overwrite
+   would erase whoever played on the other device. Import and cloud sync
+   therefore merge person by person: profiles are matched by name first,
+   then by id; for each person the side with more progress wins (pet XP +
+   stars + completed lessons, unspent food counted at its XP value so
+   whether the pet was fed yet cannot flip the winner); people who only
+   exist on one side are kept/added. Family settings (profiles, eye-care
+   and pet-clock config) always stay with the local device. Eye-care usage
+   is merged by taking the larger count, so importing can never reset a
+   child's daily limit. */
+function cloneData(obj){return obj==null?obj:JSON.parse(JSON.stringify(obj));}
+function canonicalJson(v){
+  if(v===null||typeof v!=="object")return JSON.stringify(v);
+  if(Array.isArray(v))return "["+v.map(canonicalJson).join(",")+"]";
+  return "{"+Object.keys(v).sort().map(function(k){
+    return JSON.stringify(k)+":"+canonicalJson(v[k]);}).join(",")+"}";
+}
+function personStats(data,pid){
+  var atts=((data&&data.attempts)||[]).filter(function(a){return String(a.pid)===String(pid);});
+  var sess=((data&&data.sessions)||[]).filter(function(s){return String(s.pid)===String(pid);});
+  var prog=(data&&data.progress&&data.progress[pid])||{};
+  var pet=(data&&data.pets&&data.pets[pid])||{};
+  var stars=atts.filter(function(a){return a.correct;}).length;
+  var completed=Math.max(prog.completed||0,sess.length);
+  var xp=pet.xp||0,food=pet.food||0;
+  function keyCount(obj){return obj&&typeof obj==="object"?Object.keys(obj).length:0;}
+  return {attempts:atts.length,stars:stars,sessions:sess.length,
+    lessons:Math.max(prog.lessons||0,completed),completed:completed,
+    xp:xp,food:food,hasPet:!!pet.species,
+    reviews:keyCount(data&&data.reviews&&data.reviews[pid]),
+    mastery:keyCount(data&&data.mastery&&data.mastery[pid]),
+    exam:keyCount(data&&data.exam&&data.exam[pid]&&data.exam[pid].introduced),
+    /* 1 food becomes 10 XP when fed, so count it now: feeding timing
+       must not make the same progress look smaller. */
+    score:xp+food*10+stars+completed};
+}
+function comparePersonStats(a,b){
+  if(a.score!==b.score)return a.score-b.score;
+  if(a.attempts!==b.attempts)return a.attempts-b.attempts;
+  var ae=a.mastery+a.reviews+a.exam,be=b.mastery+b.reviews+b.exam;
+  if(ae!==be)return ae-be;
+  if(a.lessons!==b.lessons)return a.lessons-b.lessons;
+  return (a.hasPet?1:0)-(b.hasPet?1:0);
+}
+function normName(n){return String(n||"").trim().toLowerCase();}
+function mergePlan(localData,incomingData){
+  var locals=(localData&&localData.profiles)||[];
+  var incomings=(incomingData&&incomingData.profiles)||[];
+  var usedLocal={},matchedIncoming={};
+  incomings.forEach(function(ip,ii){
+    for(var i=0;i<locals.length;i++){
+      if(!usedLocal[i]&&normName(locals[i].name)===normName(ip.name)){
+        usedLocal[i]=1;matchedIncoming[ii]=i;break;
+      }
+    }
+  });
+  incomings.forEach(function(ip,ii){
+    if(matchedIncoming[ii]!=null)return;
+    for(var i=0;i<locals.length;i++){
+      /* id alone is not identity: two devices can each add a different
+         person and both get id 5. Only fall back to id when level and
+         avatar also agree, i.e. the same person renamed on one device.
+         Splitting a renamed profile into two is recoverable; merging
+         two different people is not. */
+      var lp=locals[i];
+      var sameHints=lp.level===ip.level
+        &&((lp.emoji&&ip.emoji&&lp.emoji===ip.emoji)
+          ||(!lp.emoji&&!ip.emoji&&lp.color&&lp.color===ip.color));
+      if(!usedLocal[i]&&String(lp.id)===String(ip.id)&&sameHints){
+        usedLocal[i]=1;matchedIncoming[ii]=i;break;
+      }
+    }
+  });
+  var usedIds={},maxId=0;
+  locals.concat(incomings).forEach(function(p){
+    var n=Number(p.id);if(isFinite(n)&&n>maxId)maxId=n;
+  });
+  locals.forEach(function(p){usedIds[String(p.id)]=1;});
+  var nextAlloc=maxId+1,plan=[];
+  locals.forEach(function(lp,li){
+    var ii=-1;
+    Object.keys(matchedIncoming).forEach(function(k){
+      if(matchedIncoming[k]===li)ii=Number(k);
+    });
+    if(ii<0){
+      plan.push({localProfile:lp,incomingProfile:null,targetId:lp.id,
+        winner:"local",isNew:false,
+        localStats:personStats(localData,lp.id),incomingStats:null});
+    }else{
+      var ip=incomings[ii];
+      var ls=personStats(localData,lp.id),is=personStats(incomingData,ip.id);
+      plan.push({localProfile:lp,incomingProfile:ip,targetId:lp.id,
+        winner:comparePersonStats(is,ls)>0?"incoming":"local",isNew:false,
+        localStats:ls,incomingStats:is});
+    }
+  });
+  incomings.forEach(function(ip,ii){
+    if(matchedIncoming[ii]!=null)return;
+    var targetId=ip.id;
+    if(usedIds[String(targetId)])targetId=nextAlloc++;
+    usedIds[String(targetId)]=1;
+    plan.push({localProfile:null,incomingProfile:ip,targetId:targetId,
+      winner:"incoming",isNew:true,localStats:null,
+      incomingStats:personStats(incomingData,ip.id)});
+  });
+  return plan;
+}
+function mergeEyeUsage(a,b){
+  if(!a)return cloneData(b)||null;
+  if(!b)return cloneData(a);
+  var sameDate=String(a.date||"")===String(b.date||"");
+  var later=String(b.date||"")>String(a.date||"")?b:a;
+  var restSide=(b.restUntil||0)>(a.restUntil||0)?b:a;
+  return {date:later.date||a.date||b.date,
+    count:sameDate?Math.max(a.count||0,b.count||0):(later.count||0),
+    contSec:sameDate?Math.max(a.contSec||0,b.contSec||0):(later.contSec||0),
+    restUntil:Math.max(a.restUntil||0,b.restUntil||0),
+    restStartedAt:restSide.restStartedAt||0,
+    lastActiveAt:Math.max(a.lastActiveAt||0,b.lastActiveAt||0)};
+}
+function mergeStores(localData,incomingData){
+  localData=localData||{};incomingData=incomingData||{};
+  var plan=mergePlan(localData,incomingData);
+  var merged=cloneData(localData)||{};
+  Object.keys(incomingData).forEach(function(k){
+    if(!(k in merged))merged[k]=cloneData(incomingData[k]);
+  });
+  merged.profiles=[];merged.attempts=[];merged.sessions=[];
+  merged.reviews={};merged.pets={};merged.progress={};
+  merged.mastery={};merged.exam={};
+  if(!merged.eye||typeof merged.eye!=="object")
+    merged.eye=cloneData(incomingData.eye)||{};
+  var localUsage=(localData.eye&&localData.eye.usage)||{};
+  var incomingUsage=(incomingData.eye&&incomingData.eye.usage)||{};
+  merged.eye.usage={};
+  plan.forEach(function(en){
+    var profile=cloneData(en.localProfile||en.incomingProfile);
+    profile.id=en.targetId;
+    merged.profiles.push(profile);
+    var src=en.winner==="incoming"?incomingData:localData;
+    var srcPid=en.winner==="incoming"?en.incomingProfile.id:en.localProfile.id;
+    (src.attempts||[]).forEach(function(a){
+      if(String(a.pid)===String(srcPid)){
+        var c=cloneData(a);c.pid=en.targetId;merged.attempts.push(c);
+      }
+    });
+    (src.sessions||[]).forEach(function(s){
+      if(String(s.pid)===String(srcPid)){
+        var c=cloneData(s);c.pid=en.targetId;merged.sessions.push(c);
+      }
+    });
+    ["reviews","pets","progress","mastery","exam"].forEach(function(k){
+      if(src[k]&&src[k][srcPid]!=null)
+        merged[k][en.targetId]=cloneData(src[k][srcPid]);
+    });
+    var u=mergeEyeUsage(
+      en.localProfile?localUsage[en.localProfile.id]:null,
+      en.incomingProfile?incomingUsage[en.incomingProfile.id]:null);
+    if(u)merged.eye.usage[en.targetId]=u;
+  });
+  var localIds={};
+  (localData.profiles||[]).forEach(function(p){localIds[String(p.id)]=1;});
+  (localData.attempts||[]).forEach(function(a){
+    if(!localIds[String(a.pid)])merged.attempts.push(cloneData(a));
+  });
+  (localData.sessions||[]).forEach(function(s){
+    if(!localIds[String(s.pid)])merged.sessions.push(cloneData(s));
+  });
+  Object.keys(localUsage).forEach(function(k){
+    if(!localIds[k])merged.eye.usage[k]=cloneData(localUsage[k]);
+  });
+  function byDate(x,y){
+    var d=String(x.date||"");var e=String(y.date||"");
+    return d<e?-1:d>e?1:0;
+  }
+  merged.attempts.sort(byDate);
+  merged.sessions.sort(byDate);
+  ["petV2","progV1","noRepeatV1","zhuyinV2"].forEach(function(k){
+    if(localData[k]||incomingData[k])merged[k]=1;
+  });
+  if(!merged.petClock&&incomingData.petClock)
+    merged.petClock=cloneData(incomingData.petClock);
+  var maxId=0;
+  merged.profiles.forEach(function(p){
+    var n=Number(p.id);if(isFinite(n)&&n>maxId)maxId=n;
+  });
+  merged.nextId=Math.max(merged.nextId||0,incomingData.nextId||0,maxId+1);
+  var sel=merged.profiles.filter(function(p){
+    return String(p.id)===String(merged.selectedId);})[0];
+  merged.selectedId=sel?sel.id:null;
+  return {data:merged,plan:plan};
+}
+function totalProgressScore(data){
+  return ((data&&data.profiles)||[]).reduce(function(sum,p){
+    return sum+personStats(data,p.id).score;},0);
+}
+function statsLabel(st){
+  if(!st||(st.score===0&&!st.attempts&&!st.hasPet))return "還沒有進度";
+  return "星星 "+st.stars+" · 完成 "+st.completed+" 課 · 寵物經驗 "+st.xp
+    +(st.food?"（飼料 "+st.food+"）":"");
+}
+function mergePlanHtml(plan,localLabel,incomingLabel){
+  var h='<ul style="margin:10px 0;padding-left:22px;font-weight:800;line-height:1.7">';
+  plan.forEach(function(en){
+    var name=en.localProfile?en.localProfile.name:en.incomingProfile.name;
+    var verdict;
+    if(en.isNew)verdict="➕ 新增這個人，用"+incomingLabel+"的進度";
+    else if(!en.incomingProfile)verdict="✅ "+localLabel+"獨有，保留不動";
+    else if(en.winner==="incoming")verdict="✅ 用"+incomingLabel+"的進度（比較多）";
+    else verdict="✅ 保留"+localLabel+"的進度（比較多或一樣）";
+    h+="<li><strong>"+esc(name)+"</strong>";
+    if(en.localProfile&&en.incomingProfile
+        &&normName(en.localProfile.name)!==normName(en.incomingProfile.name))
+      h+="（"+incomingLabel+"叫「"+esc(en.incomingProfile.name)+"」）";
+    h+="<br>"+localLabel+"："+esc(en.localProfile?statsLabel(en.localStats):"沒有這個人")
+      +"<br>"+incomingLabel+"："+esc(en.incomingProfile?statsLabel(en.incomingStats):"沒有這個人")
+      +"<br>"+verdict+"</li>";
+  });
+  return h+"</ul>";
+}
+function mergePlanSummary(plan,localLabel,incomingLabel){
+  return plan.map(function(en){
+    var name=en.localProfile?en.localProfile.name:en.incomingProfile.name;
+    if(en.isNew)return name+"新增";
+    if(!en.incomingProfile)return name+"保留"+localLabel;
+    return name+(en.winner==="incoming"?"用"+incomingLabel:"保留"+localLabel);
+  }).join("、");
+}
 function backupSettingsHtml(){
   var ss=settingsState||{};
   var h='<section class="pop-card" style="padding:22px;margin-top:16px" aria-label="紀錄匯出與匯入">'
     +'<h2 style="font-size:21px">📦 紀錄匯出／匯入（家長設定）</h2>'
-    +'<p class="dim" style="font-weight:800">沒啟用雲端同步時，進度存在這台裝置裡。換連結或換裝置時，先在舊的那台匯出一串代碼，再到新的那台貼上匯入，姊姊妹妹的檔案、寵物、星星、複習清單和設定就會全部搬過去。</p>'
+    +'<p class="dim" style="font-weight:800">沒啟用雲端同步時，進度存在這台裝置裡。換連結或換裝置時，先在舊的那台匯出一串代碼，再到新的那台貼上匯入。匯入是逐人合併：每個人保留進度比較多的那份，姊姊在這台、妹妹在另一台也不會互相蓋掉；家人設定保留這台的。</p>'
     +'<p style="font-weight:900;margin:10px 0 0">這台目前的紀錄：'+esc(summarizeData(store))+'</p>';
   if(ss.backupStage==="gate"&&ss.backupGate){
     h+='<p style="font-weight:900;margin-top:16px">家長驗證：'+ss.backupGate.a+' '+ss.backupGate.op+' '+ss.backupGate.b+' = ?</p>'
@@ -975,12 +1205,13 @@ function backupSettingsHtml(){
   h+='<h3 style="font-size:18px;margin:26px 0 6px">匯入紀錄到這台</h3>';
   if(ss.backupPending){
     h+='<div style="border:3px dashed var(--border);border-radius:1.5rem;padding:16px;margin-top:8px">'
-      +'<p style="font-weight:900;margin:0 0 8px">要匯入的紀錄是：</p>'
+      +'<p style="font-weight:900;margin:0 0 8px">合併匯入預覽（每個人保留進度比較多的那份）：</p>'
       +'<p style="font-weight:800;margin:6px 0">📦 代碼裡的：'+esc(summarizeData(ss.backupPending))+'</p>'
       +'<p style="font-weight:800;margin:6px 0">📱 這台目前的：'+esc(summarizeData(store))+'</p>'
-      +'<p style="font-weight:900;color:var(--coral)">⚠️ 匯入後，這台目前的進度會被代碼裡的紀錄覆蓋，無法復原。確定要匯入嗎？</p>'
+      +mergePlanHtml(mergePlan(store,ss.backupPending),"這台","代碼裡")
+      +'<p style="font-weight:900">不會整份覆蓋：其他人的進度保留不動，家人設定也保留這台的。確定要合併匯入嗎？</p>'
       +'<div class="row" style="flex-wrap:wrap">'
-      +'<button type="button" class="btn-pop" style="background:var(--coral);color:#fff;padding:12px 22px" data-act="backup-import-yes">確定匯入，覆蓋這台</button>'
+      +'<button type="button" class="btn-pop" style="background:var(--navy);color:#fff;padding:12px 22px" data-act="backup-import-yes">確定合併匯入</button>'
       +'<button type="button" class="btn-pop" style="background:var(--surface);padding:12px 22px" data-act="backup-import-no">取消</button>'
       +"</div></div>";
   }else{
@@ -988,7 +1219,7 @@ function backupSettingsHtml(){
       +'<textarea class="backup-code mono" id="backup-import-code" rows="6" placeholder="把在舊連結／舊裝置複製的代碼貼在這裡" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="貼上匯出代碼">'+esc(ss.backupImportText||"")+'</textarea>'
       +'<div class="row" style="flex-wrap:wrap;margin-top:12px">'
       +'<button type="button" class="btn-pop" style="background:var(--navy);color:#fff;padding:12px 24px" data-act="backup-import-check">檢查並匯入</button>'
-      +'<span class="dim" style="font-weight:800">匯入前會先顯示代碼裡的紀錄讓你確認，不會直接覆蓋。</span></div>';
+      +'<span class="dim" style="font-weight:800">匯入前會先逐人顯示將保留哪邊，確認後才合併，不會整份覆蓋。</span></div>';
   }
   h+='<div style="margin-top:18px"><button type="button" style="font-weight:900;padding:10px 4px" data-act="backup-gate-cancel">收起家長設定</button></div>';
   return h+"</section>";
@@ -996,22 +1227,25 @@ function backupSettingsHtml(){
 
 
 /* ---------- Firebase cloud sync (家長設定) ----------
-   Whole-record sync for the GitHub Pages version: one Firestore document
+   Cloud sync for the GitHub Pages version: one Firestore document
    families/{familyCode} holding {data: JSON string of the store,
    updatedAt: ms, version: 1}. The family code (at least 8 chars, chosen by
    the parent) is the key: only devices that know it can read/write that
-   document. Local storage always works offline; when both sides changed,
-   the newer updatedAt wins. Sync metadata (the code itself) lives under a
-   separate localStorage key, so export/import never overwrites it and an
-   import on a sync-enabled device uploads to the cloud. The Firebase SDK
+   document. Local storage always works offline. Pulling and uploading
+   both merge per person (mergeStores), never whole-record overwrite, so
+   sisters practising on different devices cannot erase each other;
+   uploads read-merge-write inside a Firestore transaction for the same
+   reason. Sync metadata (the code itself) lives under a separate
+   localStorage key, so export/import never overwrites it and an import
+   on a sync-enabled device uploads the merged record. The Firebase SDK
    is loaded lazily, only when sync is enabled or being enabled, so the
    page itself never depends on the network. */
 var FIREBASE_CONFIG={apiKey:"AIzaSyC0m3bl0hzqv-hwagpIPgj_MpKETUkwe5o",authDomain:"family-english-9bd70.firebaseapp.com",projectId:"family-english-9bd70",storageBucket:"family-english-9bd70.firebasestorage.app",messagingSenderId:"285896689989",appId:"1:285896689989:web:914c715c2f02d1318a162c"};
 var SYNC_LS_KEY="eng-family-sync-v1";
 var syncMeta=null;
 var syncStatus="off",syncMsg="";
-var syncDb=null,syncUnsub=null,syncSubGen=0,syncUploadTimer=null;
-var syncApplying=false,syncUploading=false,syncPendingRemote=null,syncConflict=null;
+var syncDb=null,syncUnsub=null,syncSubGen=0,syncUploadTimer=null,syncRetryTimer=null;
+var syncApplying=false,syncUploading=false,syncPendingRemote=null,syncConflict=null,syncRetryCount=0;
 var syncSdkLoading=false,syncSdkCallbacks=[];
 function loadSyncMeta(){
   try{var raw=localStorage.getItem(SYNC_LS_KEY);
@@ -1096,25 +1330,38 @@ function parseCloudDoc(docData){
   else ts=Number(docData.updatedAt)||0;
   return {data:data,updatedAt:ts};
 }
-function applyCloudData(cloud){
+function applyMergedData(mergedData){
   syncApplying=true;
   try{
-    localStorage.setItem(LS_KEY,JSON.stringify(cloud.data));
+    localStorage.setItem(LS_KEY,JSON.stringify(mergedData));
     loadStore();
     if(store.selectedId!=null&&!profileById(store.selectedId))store.selectedId=null;
   }catch(e){
     syncApplying=false;
-    setSyncStatus("error","這台存不下雲端紀錄");
+    setSyncStatus("error","這台存不下合併後的紀錄");
     return false;
   }
   syncApplying=false;
-  syncMeta.localUpdatedAt=cloud.updatedAt;
+  if(settingsState)settingsState.editingId=store.selectedId||(store.profiles[0]||{}).id||null;
+  return true;
+}
+/* Merge the cloud record into this device person by person. The sister
+   who only played here keeps her progress; the sister who only played
+   on the other device arrives from the cloud. Returns whether local
+   data changed and whether the merged record holds progress the cloud
+   does not have yet (and so must be uploaded back). */
+function applyCloudData(cloud){
+  var hadLocalChanges=(syncMeta.localUpdatedAt||0)>cloud.updatedAt;
+  var result=mergeStores(store,cloud.data);
+  var changed=canonicalJson(result.data)!==canonicalJson(store);
+  if(changed&&!applyMergedData(result.data))return {ok:false};
+  var needsUpload=totalProgressScore(result.data)>totalProgressScore(cloud.data)
+    ||(hadLocalChanges&&canonicalJson(result.data)!==canonicalJson(cloud.data));
   syncMeta.cloudUpdatedAt=cloud.updatedAt;
+  syncMeta.localUpdatedAt=Math.max(syncMeta.localUpdatedAt||0,cloud.updatedAt);
   syncMeta.lastSyncedAt=Date.now();
   persistSyncMeta();
-  if(settingsState)settingsState.editingId=store.selectedId||(store.profiles[0]||{}).id||null;
-  setSyncStatus("synced");
-  return true;
+  return {ok:true,changed:changed,needsUpload:needsUpload,plan:result.plan};
 }
 function syncBusy(){
   return !!((typeof mainSession!=="undefined"&&mainSession&&!mainSession.finished)
@@ -1124,25 +1371,22 @@ function syncBusy(){
 function handleCloud(cloud,opts){
   opts=opts||{};
   if(!cloud){if(syncEnabled())uploadSyncNow();return;}
-  if(cloud.updatedAt>(syncMeta.localUpdatedAt||0)){
-    /* don't yank the record out from under a lesson in progress */
-    if(syncBusy()&&!opts.force){syncPendingRemote=cloud;setSyncStatus("remote-pending");return;}
-    if(applyCloudData(cloud)&&!opts.noRender)render();
-  }else if(cloud.updatedAt<(syncMeta.localUpdatedAt||0)){
-    uploadSyncNow();
-  }else{
-    syncMeta.cloudUpdatedAt=cloud.updatedAt;
-    syncMeta.lastSyncedAt=Date.now();
-    persistSyncMeta();
-    setSyncStatus("synced");
-  }
+  /* don't yank the record out from under a lesson in progress */
+  if(syncBusy()&&!opts.force){syncPendingRemote=cloud;setSyncStatus("remote-pending");return;}
+  /* always merge, whatever the timestamps: an older cloud record may
+     still hold the other sister's progress, and a newer one must not
+     erase this device's sister */
+  var res=applyCloudData(cloud);
+  if(!res||!res.ok)return;
+  if(res.needsUpload)uploadSyncNow();
+  else setSyncStatus("synced");
+  if(res.changed&&!opts.noRender)render();
 }
 function maybeApplyPendingRemote(){
   if(!syncPendingRemote||syncBusy())return;
   if(view!=="picker"&&view!=="home"&&view!=="settings")return;
   var cloud=syncPendingRemote;syncPendingRemote=null;
-  if(cloud.updatedAt>(syncMeta.localUpdatedAt||0)){if(applyCloudData(cloud))render();}
-  else uploadSyncNow();
+  handleCloud(cloud);
 }
 function scheduleSyncUpload(){
   if(!syncEnabled()||syncApplying)return;
@@ -1151,51 +1395,107 @@ function scheduleSyncUpload(){
   if(syncUploadTimer)clearTimeout(syncUploadTimer);
   syncUploadTimer=setTimeout(function(){syncUploadTimer=null;uploadSyncNow();},1200);
 }
+function scheduleSyncRetry(){
+  if(syncRetryTimer||!syncEnabled())return;
+  syncRetryCount=(syncRetryCount||0)+1;
+  if(syncRetryCount>3)return;
+  syncRetryTimer=setTimeout(function(){
+    syncRetryTimer=null;uploadSyncNow();
+  },15000*syncRetryCount);
+}
 function uploadSyncNow(){
   if(!syncEnabled()||syncApplying||syncUploading)return;
   if(navigator.onLine===false){setSyncStatus("offline");return;}
   loadSyncSdk(function(err){
-    if(err){setSyncStatus("error","載入同步元件失敗");return;}
+    if(err){setSyncStatus("error","載入同步元件失敗");scheduleSyncRetry();return;}
     if(!syncEnabled()||syncUploading)return;
     var code=syncMeta.code;
-    var ts=syncMeta.localUpdatedAt||Date.now();
-    syncMeta.localUpdatedAt=ts;
-    var payload;
-    try{payload={data:JSON.stringify(store),updatedAt:ts,version:1};}
-    catch(e){setSyncStatus("error","紀錄讀取失敗");return;}
+    var snapshot=cloneData(store);
+    var snapshotLocalTs=syncMeta.localUpdatedAt||0;
     syncUploading=true;
     if(syncStatus!=="remote-pending")setSyncStatus("pending");
     var settled=false;
-    /* Firestore queues writes while offline and the promise may not settle;
-       time out so a later retry is possible. Our local copy + updatedAt
-       guarantee the upload happens on the next open / reconnect. */
+    /* A transaction needs the network and may not settle while offline;
+       time out so a later retry is possible. The local copy stays intact
+       and the upload is retried on reconnect / next open. */
     var timer=setTimeout(function(){
       if(settled)return;
       settled=true;syncUploading=false;
       setSyncStatus(navigator.onLine===false?"offline":"pending");
+      scheduleSyncRetry();
     },20000);
-    function done(ok){
-      if(settled){
-        if(ok&&syncEnabled()&&syncMeta.code===code&&(syncMeta.localUpdatedAt||0)<=ts){
-          syncMeta.cloudUpdatedAt=ts;syncMeta.lastSyncedAt=Date.now();
-          persistSyncMeta();setSyncStatus("synced");
+    function adoptUploaded(res){
+      /* the merged record may carry the other sister's progress from
+         the cloud; bring it into this device too */
+      var localAdvanced=(syncMeta.localUpdatedAt||0)>snapshotLocalTs;
+      var toApply=localAdvanced
+        ?mergeStores(store,res.merged).data:res.merged;
+      if(canonicalJson(toApply)!==canonicalJson(store)){
+        if(syncBusy()){
+          syncPendingRemote={data:res.merged,updatedAt:res.ts};
+          setSyncStatus("remote-pending");
+        }else if(applyMergedData(toApply)&&view!=="settings"){
+          render();
         }
+      }
+      syncMeta.cloudUpdatedAt=res.ts;
+      syncMeta.lastSyncedAt=Date.now();
+      if(!localAdvanced&&(syncMeta.localUpdatedAt||0)<=res.ts)
+        syncMeta.localUpdatedAt=res.ts;
+      persistSyncMeta();
+      if(localAdvanced)scheduleSyncUpload();
+      else if(syncStatus!=="remote-pending")setSyncStatus("synced");
+    }
+    function done(res){
+      if(settled){
+        if(res&&syncEnabled()&&syncMeta.code===code)adoptUploaded(res);
         return;
       }
       settled=true;clearTimeout(timer);syncUploading=false;
       if(!syncEnabled()||syncMeta.code!==code)return;
-      if(ok){
-        syncMeta.cloudUpdatedAt=ts;syncMeta.lastSyncedAt=Date.now();
-        persistSyncMeta();
-        if((syncMeta.localUpdatedAt||0)>ts)scheduleSyncUpload();
-        else setSyncStatus("synced");
+      if(res){
+        syncRetryCount=0;
+        adoptUploaded(res);
       }else{
-        setSyncStatus(navigator.onLine===false?"offline":"error","請確認網路後按立即同步");
+        setSyncStatus(navigator.onLine===false?"offline":"error",
+          "請確認網路後按立即同步");
+        scheduleSyncRetry();
       }
       if(view==="settings")render();
     }
-    try{syncDocRef(code).set(payload).then(function(){done(true);},function(){done(false);});}
-    catch(e){done(false);}
+    /* Read-merge-write: never blindly overwrite the cloud document, or
+       this device would erase the sister who played on the other one.
+       The transaction makes the merge atomic against the other device
+       uploading at the same moment. */
+    function mergedPayload(cloud){
+      var merged=cloud?mergeStores(snapshot,cloud.data).data:snapshot;
+      var ts=Math.max(Date.now(),snapshotLocalTs,
+        cloud?cloud.updatedAt+1:0);
+      return {merged:merged,ts:ts,
+        payload:{data:JSON.stringify(merged),updatedAt:ts,version:1}};
+    }
+    try{
+      var ref=syncDocRef(code);
+      if(syncDb&&typeof syncDb.runTransaction==="function"){
+        syncDb.runTransaction(function(tx){
+          return tx.get(ref).then(function(snap){
+            var cloud=snap.exists?parseCloudDoc(snap.data()):null;
+            if(snap.exists&&!cloud)throw new Error("cloud-format");
+            var out=mergedPayload(cloud);
+            tx.set(ref,out.payload);
+            return out;
+          });
+        }).then(function(out){done(out);},function(){done(null);});
+      }else{
+        ref.get().then(function(snap){
+          var cloud=snap.exists?parseCloudDoc(snap.data()):null;
+          if(snap.exists&&!cloud){done(null);return;}
+          var out=mergedPayload(cloud);
+          ref.set(out.payload).then(function(){done(out);},
+            function(){done(null);});
+        },function(){done(null);});
+      }
+    }catch(e){done(null);}
   });
 }
 function subscribeSync(){
@@ -1219,6 +1519,7 @@ function subscribeSync(){
 }
 function syncNow(manual){
   if(!syncEnabled())return;
+  if(manual)syncRetryCount=0;
   if(navigator.onLine===false){
     setSyncStatus("offline");
     if(manual&&view==="settings")render();
@@ -1304,7 +1605,7 @@ function enableSync(code){
         if(settingsState)settingsState.syncError="雲端有紀錄但格式讀不出來，沒有更動這台進度。";
         render();return;
       }
-      /* second device: let the parent choose which record wins */
+      /* second device: show the per-person merge preview first */
       syncConflict={code:code,cloud:cloud};
       render();
     },function(){
@@ -1316,27 +1617,29 @@ function enableSync(code){
     });
   });
 }
-function resolveSyncConflict(useCloud){
+function resolveSyncConflict(){
   if(!syncConflict)return;
   var code=syncConflict.code,cloud=syncConflict.cloud;
   syncConflict=null;
-  if(useCloud){
-    syncMeta={code:code,localUpdatedAt:cloud.updatedAt,cloudUpdatedAt:cloud.updatedAt,lastSyncedAt:Date.now()};
-    persistSyncMeta();
-    if(applyCloudData(cloud)&&settingsState)
-      settingsState.syncDone="已啟用雲端同步，這台現在用的是雲端進度："+summarizeData(store);
-    subscribeSync();render();
-  }else{
-    syncMeta={code:code,localUpdatedAt:Date.now(),cloudUpdatedAt:cloud.updatedAt,lastSyncedAt:0};
-    persistSyncMeta();
-    if(settingsState)settingsState.syncDone="已啟用雲端同步，這台的進度正在上傳並覆蓋雲端。其他裝置之後會收到這份進度。";
-    subscribeSync();uploadSyncNow();render();
-  }
+  /* merge this device with the cloud person by person, then upload the
+     merged record back so every device converges on both sisters */
+  syncMeta={code:code,localUpdatedAt:Date.now(),
+    cloudUpdatedAt:cloud.updatedAt,lastSyncedAt:0};
+  persistSyncMeta();
+  var res=applyCloudData(cloud);
+  if(settingsState)
+    settingsState.syncDone="已啟用雲端同步並逐人合併（"
+      +mergePlanSummary(res&&res.plan?res.plan:mergePlan(store,cloud.data),
+        "這台","雲端")
+      +"）："+summarizeData(store)+"。合併後的紀錄正在上傳雲端。";
+  subscribeSync();uploadSyncNow();render();
 }
 function disableSync(){
   syncSubGen++;
   if(syncUnsub){try{syncUnsub();}catch(e){}syncUnsub=null;}
   if(syncUploadTimer){clearTimeout(syncUploadTimer);syncUploadTimer=null;}
+  if(syncRetryTimer){clearTimeout(syncRetryTimer);syncRetryTimer=null;}
+  syncRetryCount=0;
   syncMeta=null;syncConflict=null;syncPendingRemote=null;
   persistSyncMeta();
   syncStatus="off";syncMsg="";
@@ -1350,7 +1653,7 @@ function syncSettingsHtml(){
   var ss=settingsState||{};
   var h='<section class="pop-card" style="padding:22px;margin-top:16px" aria-label="雲端同步">'
     +'<h2 style="font-size:21px">☁️ 雲端同步（家長設定）</h2>'
-    +'<p class="dim" style="font-weight:800">多台裝置輸入同一組家庭代碼，姊姊妹妹的檔案、寵物、星星和複習清單就會同步。離線時先存在這台，連上網路自動同步；兩邊都有新進度時，以最後更新的那份為準。家庭代碼就是鑰匙，不要公開分享。</p>'
+    +'<p class="dim" style="font-weight:800">多台裝置輸入同一組家庭代碼，姊姊妹妹的檔案、寵物、星星和複習清單就會同步。離線時先存在這台，連上網路自動同步；同步是逐人合併，每個人保留進度比較多的那份，姊姊妹妹在不同裝置玩也不會互相蓋掉。家庭代碼就是鑰匙，不要公開分享。</p>'
     +'<p style="font-weight:900;margin:10px 0 0" data-sync-pill role="status">'+esc(syncStatusText())+"</p>";
   if(ss.syncStage==="gate"&&ss.syncGate){
     h+='<p style="font-weight:900;margin-top:16px">家長驗證：'+ss.syncGate.a+" "+ss.syncGate.op+" "+ss.syncGate.b+" = ?</p>"
@@ -1370,14 +1673,14 @@ function syncSettingsHtml(){
     h+='<p style="font-weight:900;color:var(--coral);margin-top:16px">'+esc(ss.syncError)+"</p>";
   if(syncConflict){
     h+='<div style="border:3px dashed var(--border);border-radius:1.5rem;padding:16px;margin-top:16px">'
-      +'<p style="font-weight:900;margin:0 0 8px">這組家庭代碼的雲端已經有紀錄了，要用哪一份？</p>'
+      +'<p style="font-weight:900;margin:0 0 8px">這組家庭代碼的雲端已經有紀錄了。啟用時會逐人合併，每個人保留進度比較多的那份：</p>'
       +'<p style="font-weight:800;margin:6px 0">☁️ 雲端的：'+esc(summarizeData(syncConflict.cloud.data))
       +(syncConflict.cloud.updatedAt?" · 更新於 "+esc(fmtSyncTime(syncConflict.cloud.updatedAt)):"")+"</p>"
       +'<p style="font-weight:800;margin:6px 0">📱 這台的：'+esc(summarizeData(store))+"</p>"
-      +'<p style="font-weight:900;color:var(--coral)">選「用雲端進度」會覆蓋這台；選「用這台進度」會覆蓋雲端，另一邊的紀錄就回不來了。</p>'
+      +mergePlanHtml(mergePlan(store,syncConflict.cloud.data),"這台","雲端")
+      +'<p style="font-weight:900">不會整份覆蓋，姊姊妹妹兩邊的進度都會保留，家人設定保留這台的。</p>'
       +'<div class="row" style="flex-wrap:wrap">'
-      +'<button type="button" class="btn-pop" style="background:var(--navy);color:#fff;padding:12px 22px" data-act="sync-use-cloud">用雲端進度</button>'
-      +'<button type="button" class="btn-pop" style="background:var(--coral);color:#fff;padding:12px 22px" data-act="sync-use-local">用這台進度覆蓋雲端</button>'
+      +'<button type="button" class="btn-pop" style="background:var(--navy);color:#fff;padding:12px 22px" data-act="sync-merge">合併這台與雲端進度並啟用</button>'
       +'<button type="button" style="font-weight:900;padding:10px" data-act="sync-conflict-cancel">先不要啟用</button>'
       +"</div></div>";
   }else{
@@ -1398,7 +1701,7 @@ function syncSettingsHtml(){
       h+='<h3 style="font-size:18px;margin:24px 0 6px">換一組家庭代碼</h3>';
     }else{
       h+='<h3 style="font-size:18px;margin:20px 0 6px">啟用同步</h3>'
-        +'<p class="dim" style="font-weight:800;margin:0">第一台先啟用、把紀錄上傳；其他裝置輸入同一組家庭代碼後，選「用雲端進度」就會同步過來。</p>';
+        +'<p class="dim" style="font-weight:800;margin:0">每台裝置輸入同一組家庭代碼啟用即可；啟用時會先顯示逐人合併預覽，姊姊妹妹兩邊的進度都會保留。</p>';
     }
     h+='<label class="flabel" for="sync-code-input">家庭代碼（至少 8 碼，自己想一組，記下來不要公開）</label>'
       +'<input type="text" id="sync-code-input" maxlength="64" placeholder="例如：family-english-2026" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" value="'+esc(ss.syncCodeText||"")+'" aria-label="家庭代碼">'
@@ -4360,7 +4663,10 @@ document.addEventListener("click",function(ev){
     case "backup-import-yes": {
       var incoming=settingsState.backupPending;
       if(!incoming||!validBackupObj(incoming)){settingsState.backupPending=null;render();break;}
-      try{localStorage.setItem(LS_KEY,JSON.stringify(incoming));}catch(e){
+      /* per-person merge: nobody's progress is overwritten by the other
+         sister's record; settings stay with this device */
+      var mergedImport=mergeStores(store,incoming);
+      try{localStorage.setItem(LS_KEY,JSON.stringify(mergedImport.data));}catch(e){
         settingsState.backupError="匯入失敗：這台裝置存不下紀錄，進度沒有被更動。";
         settingsState.backupPending=null;render();break;
       }
@@ -4369,12 +4675,15 @@ document.addEventListener("click",function(ev){
       settingsState.backupImportText="";
       settingsState.backupCode="";
       settingsState.backupError="";
-      settingsState.backupDone="匯入完成！這台現在的紀錄："+summarizeData(store);
+      settingsState.backupDone="合併匯入完成（"
+        +mergePlanSummary(mergedImport.plan,"這台","代碼裡")
+        +"）！這台現在的紀錄："+summarizeData(store);
       if(syncEnabled()){
-        /* imported record becomes the newest and goes to the cloud */
+        /* merged record becomes the newest and goes to the cloud, where
+           the upload merges per-person again before writing */
         syncMeta.localUpdatedAt=Date.now();
         persistSyncMeta();
-        settingsState.backupDone+=" 雲端同步已啟用，匯入的紀錄正在上傳雲端，其他裝置會收到這份進度。";
+        settingsState.backupDone+=" 雲端同步已啟用，合併後的紀錄正在上傳雲端，其他裝置會逐人合併收到。";
         uploadSyncNow();
       }
       settingsState.editingId=store.selectedId||(store.profiles[0]||{}).id||null;
@@ -4405,10 +4714,8 @@ document.addEventListener("click",function(ev){
       enableSync(codeText);
       break;
     }
-    case "sync-use-cloud":
-      settingsState.syncCodeText="";resolveSyncConflict(true);break;
-    case "sync-use-local":
-      settingsState.syncCodeText="";resolveSyncConflict(false);break;
+    case "sync-merge":
+      settingsState.syncCodeText="";resolveSyncConflict();break;
     case "sync-conflict-cancel":
       syncConflict=null;settingsState.syncError="";render();break;
     case "sync-now":
