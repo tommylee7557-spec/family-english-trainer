@@ -782,8 +782,92 @@ var PRESETS=[
 /* ---------- storage (this device only) ---------- */
 var LS_KEY="eng-family-share-v1";
 var store=null;
+/* Who is selected on THIS device (main profile + duo left/right) is
+   device-local state, kept under its own localStorage key. It must
+   never enter the synced store, a cloud upload, or an export code:
+   when it did, the elder sister picking her profile on her device
+   switched the younger sister's device over to the elder's profile.
+   Picking a profile therefore does not saveStore()/sync at all. */
+var DEVICE_LS_KEY="eng-family-device-v1";
+var deviceState={selectedId:null,duoLeftId:null,duoRightId:null};
+var deviceStateFromKey=false;
+function loadDeviceState(){
+  try{var raw=localStorage.getItem(DEVICE_LS_KEY);
+    if(raw){var d=JSON.parse(raw);
+      if(d&&typeof d==="object"){
+        deviceState={selectedId:d.selectedId!=null?d.selectedId:null,
+          duoLeftId:d.duoLeftId!=null?d.duoLeftId:null,
+          duoRightId:d.duoRightId!=null?d.duoRightId:null};
+        deviceStateFromKey=true;
+      }}}catch(e){}
+}
+function persistDeviceState(){
+  try{localStorage.setItem(DEVICE_LS_KEY,JSON.stringify(deviceState));}catch(e){}
+  deviceStateFromKey=true;
+}
+function setSelectedId(id){
+  deviceState.selectedId=id!=null?id:null;
+  persistDeviceState();
+}
+function setDuoIds(leftId,rightId){
+  deviceState.duoLeftId=leftId!=null?leftId:null;
+  deviceState.duoRightId=rightId!=null?rightId:null;
+  persistDeviceState();
+}
+/* Strip device-local selection fields from any record about to be
+   stored as the synced store, uploaded, exported, or merged in, so
+   old cloud records / export codes carrying selectedId cannot switch
+   this device's profile. */
+function stripDeviceFields(data){
+  if(data&&typeof data==="object"){
+    delete data.selectedId;
+    delete data.duoLeftId;
+    delete data.duoRightId;
+  }
+  return data;
+}
+/* After a merge/import/load, keep this device's own selection; only
+   fall back (to the picker / a free duo seat) if that person no
+   longer exists in the merged profiles. */
+function validateDeviceSelection(){
+  if(!store||!Array.isArray(store.profiles))return;
+  var exists=function(id){
+    return id!=null&&store.profiles.some(function(p){
+      return String(p.id)===String(id);});
+  };
+  var changed=false;
+  if(deviceState.selectedId!=null&&!exists(deviceState.selectedId)){
+    deviceState.selectedId=null;changed=true;
+  }
+  if(typeof duoState!=="undefined"&&duoState&&duoState.panes){
+    duoState.panes.forEach(function(pane,idx){
+      if(pane.pid!=null&&!exists(pane.pid)){
+        var other=duoState.panes[1-idx].pid;
+        var free=store.profiles.filter(function(p){
+          return String(p.id)!==String(other);})[0];
+        pane.pid=free?free.id:null;
+      }
+    });
+    if(deviceState.duoLeftId!==duoState.panes[0].pid
+        ||deviceState.duoRightId!==duoState.panes[1].pid){
+      deviceState.duoLeftId=duoState.panes[0].pid;
+      deviceState.duoRightId=duoState.panes[1].pid;
+      changed=true;
+    }
+  }else{
+    if(deviceState.duoLeftId!=null&&!exists(deviceState.duoLeftId)){
+      deviceState.duoLeftId=null;changed=true;
+    }
+    if(deviceState.duoRightId!=null
+        &&(!exists(deviceState.duoRightId)
+          ||String(deviceState.duoRightId)===String(deviceState.duoLeftId))){
+      deviceState.duoRightId=null;changed=true;
+    }
+  }
+  if(changed)persistDeviceState();
+}
 function seedStore(){
-  return {nextId:5,selectedId:null,
+  return {nextId:5,
     profiles:PRESETS.map(function(p,i){return {id:i+1,name:p.name,emoji:p.emoji,color:p.color,level:p.level,dailyMinutes:p.dailyMinutes,rate:1,showZh:true,zhuyin:p.level==="toddler",examWords:p.name==="大女兒"};}),
     attempts:[],sessions:[],reviews:{},pets:{},petV2:1,progress:{},mastery:{},exam:{},progV1:1,noRepeatV1:1,
     eye:{dailyLimit:15,contMin:40,restMin:10,usage:{}},petClock:{sleep:"22:00",wake:"06:00"}};
@@ -791,6 +875,13 @@ function seedStore(){
 function loadStore(){
   try{var raw=localStorage.getItem(LS_KEY); if(raw){store=JSON.parse(raw);
     if(store&&store.profiles){
+      /* migrate the old synced selectedId to this device's local key
+         (only if this device has no local selection yet), then strip
+         it from the store so it can never sync/export again */
+      if(!deviceStateFromKey&&store.selectedId!=null){
+        deviceState.selectedId=store.selectedId;persistDeviceState();
+      }
+      stripDeviceFields(store);
       store.attempts=store.attempts||[];store.sessions=store.sessions||[];store.reviews=store.reviews||{};
       store.pets=store.pets||{};
       if(!store.eye||!store.petClock){eyeCfg();petClockCfg();saveStore();}
@@ -852,11 +943,13 @@ function loadStore(){
            Profiles, pets and progress are untouched. */
         store.profiles.forEach(function(p){p.zhuyin=(p.level==="toddler"||p.name==="小女兒");});
         saveStore();}
+      validateDeviceSelection();
       return;
     }}}catch(e){}
-  store=seedStore(); saveStore();
+  store=seedStore(); saveStore(); validateDeviceSelection();
 }
 function saveStore(quiet){
+  stripDeviceFields(store);
   try{localStorage.setItem(LS_KEY,JSON.stringify(store));}catch(e){}
   /* quiet saves (periodic eye-usage ticks) stay local-only; every real
      change bumps localUpdatedAt and schedules a cloud upload. */
@@ -893,7 +986,8 @@ function b64DecodeUtf8(b64){
   return decodeURIComponent(escape(bin));
 }
 function exportBackupCode(){
-  return b64EncodeUtf8(JSON.stringify(store));
+  /* export carries progress only, never who this device has selected */
+  return b64EncodeUtf8(JSON.stringify(stripDeviceFields(cloneData(store))));
 }
 function unwrapBackupObj(obj){
   if(!obj||typeof obj!=="object")return null;
@@ -1126,9 +1220,9 @@ function mergeStores(localData,incomingData){
     var n=Number(p.id);if(isFinite(n)&&n>maxId)maxId=n;
   });
   merged.nextId=Math.max(merged.nextId||0,incomingData.nextId||0,maxId+1);
-  var sel=merged.profiles.filter(function(p){
-    return String(p.id)===String(merged.selectedId);})[0];
-  merged.selectedId=sel?sel.id:null;
+  /* selection is device-local: a merge (sync pull or import) must
+     never carry the other device's selected profile into this one */
+  stripDeviceFields(merged);
   return {data:merged,plan:plan};
 }
 function totalProgressScore(data){
@@ -1333,16 +1427,17 @@ function parseCloudDoc(docData){
 function applyMergedData(mergedData){
   syncApplying=true;
   try{
-    localStorage.setItem(LS_KEY,JSON.stringify(mergedData));
+    localStorage.setItem(LS_KEY,JSON.stringify(stripDeviceFields(mergedData)));
     loadStore();
-    if(store.selectedId!=null&&!profileById(store.selectedId))store.selectedId=null;
+    validateDeviceSelection();
   }catch(e){
     syncApplying=false;
     setSyncStatus("error","這台存不下合併後的紀錄");
     return false;
   }
   syncApplying=false;
-  if(settingsState)settingsState.editingId=store.selectedId||(store.profiles[0]||{}).id||null;
+  if(settingsState&&!profileById(settingsState.editingId))
+    settingsState.editingId=deviceState.selectedId||(store.profiles[0]||{}).id||null;
   return true;
 }
 /* Merge the cloud record into this device person by person. The sister
@@ -1410,7 +1505,7 @@ function uploadSyncNow(){
     if(err){setSyncStatus("error","載入同步元件失敗");scheduleSyncRetry();return;}
     if(!syncEnabled()||syncUploading)return;
     var code=syncMeta.code;
-    var snapshot=cloneData(store);
+    var snapshot=stripDeviceFields(cloneData(store));
     var snapshotLocalTs=syncMeta.localUpdatedAt||0;
     syncUploading=true;
     if(syncStatus!=="remote-pending")setSyncStatus("pending");
@@ -1653,7 +1748,7 @@ function syncSettingsHtml(){
   var ss=settingsState||{};
   var h='<section class="pop-card" style="padding:22px;margin-top:16px" aria-label="雲端同步">'
     +'<h2 style="font-size:21px">☁️ 雲端同步（家長設定）</h2>'
-    +'<p class="dim" style="font-weight:800">多台裝置輸入同一組家庭代碼，姊姊妹妹的檔案、寵物、星星和複習清單就會同步。離線時先存在這台，連上網路自動同步；同步是逐人合併，每個人保留進度比較多的那份，姊姊妹妹在不同裝置玩也不會互相蓋掉。家庭代碼就是鑰匙，不要公開分享。</p>'
+    +'<p class="dim" style="font-weight:800">多台裝置輸入同一組家庭代碼，姊姊妹妹的檔案、寵物、星星和複習清單就會同步。離線時先存在這台，連上網路自動同步；同步是逐人合併，每個人保留進度比較多的那份，姊姊妹妹在不同裝置玩也不會互相蓋掉。每台裝置目前選誰各自記住，不會跟著同步切換。家庭代碼就是鑰匙，不要公開分享。</p>'
     +'<p style="font-weight:900;margin:10px 0 0" data-sync-pill role="status">'+esc(syncStatusText())+"</p>";
   if(ss.syncStage==="gate"&&ss.syncGate){
     h+='<p style="font-weight:900;margin-top:16px">家長驗證：'+ss.syncGate.a+" "+ss.syncGate.op+" "+ss.syncGate.b+" = ?</p>"
@@ -2153,7 +2248,27 @@ function gainXp(pid,n){
   saveStore();
   return {levelUp:afterLv>beforeLv,evolved:afterStage>beforeStage,level:afterLv,stage:afterStage};
 }
+/* Only feed your own pet. The feeder contexts are: the profile this
+   device has selected (home / own session), or a duo pane's own seat
+   (each sister feeds only her side's pet, with that pet's own food).
+   Viewing someone else's pet never offers feeding, and feedPet itself
+   refuses any other pid even if a stale button is clicked. Food is
+   always deducted from the fed pet's own stock, never the viewer's. */
+function canFeedPet(pid){
+  if(pid==null)return false;
+  if(String(pid)===String(deviceState.selectedId))return true;
+  if(typeof view!=="undefined"&&view==="duo"
+      &&typeof duoState!=="undefined"&&duoState&&duoState.panes
+      &&duoState.panes.some(function(pn){return String(pn.pid)===String(pid);}))
+    return true;
+  if(typeof view!=="undefined"&&view==="session"
+      &&typeof mainSession!=="undefined"&&mainSession
+      &&String(mainSession.pid)===String(pid))
+    return true;
+  return false;
+}
 function feedPet(pid,n){
+  if(!canFeedPet(pid))return 0;
   var pet=petOf(pid);
   if(!pet.species||!pet.food)return 0;
   var use=n==="all"?pet.food:Math.min(Number(n)||1,pet.food);
@@ -2988,6 +3103,16 @@ function xpBarHtml(p){
 }
 function feedButtons(p,small){
   var info=petInfo(p),food=info.pet.food||0;
+  if(!canFeedPet(p.id)){
+    /* someone else's pet: progress only, no feeding / choosing */
+    if(!info.species)
+      return '<p class="dim" style="font-weight:800;margin:0">'
+        +esc(p.name)+' 還沒選寵物。</p>';
+    return '<p class="dim" style="font-weight:800;margin:0">'
+      +esc(p.name)+' 的寵物 · '+PET_STAGE_LABEL[info.stage]
+      +' · Lv.'+info.level+' · 經驗值 '+info.xpIn+' / '+info.xpNeed
+      +'<br>只能餵自己的寵物喔。</p>';
+  }
   if(info.species&&isBedtimeNow()&&eyeApplies(p))
     return '<p class="dim" style="font-weight:900;margin:0">🌙 寵物睡覺了，'+wakeWhenLabel()+'再來餵牠。</p>';
   if(!info.species)return '<button type="button" class="btn-pop" style="background:var(--volt);color:var(--on-volt);padding:'+(small?"10px 20px":"13px 26px")+'" data-act="pet-choose-open" data-val="'+p.id+'">選我的寵物</button>';
@@ -3018,21 +3143,37 @@ function petCardHtml(p){
     +xpBarHtml(p)
     +'<p class="dim" style="font-weight:800;font-size:14px">現在的題目：'+difficultyLabel(p)+"（每課新題目不重複、越來越難）</p>"
     +feedButtons(p)
-    +'<div><button type="button" style="font-weight:900;text-decoration:underline;padding:10px;color:inherit" data-act="pet-choose-open" data-val="'+p.id+'">換寵物外型（等級、經驗值和飼料都保留）</button></div></section>';
+    +(canFeedPet(p.id)
+      ?'<div><button type="button" style="font-weight:900;text-decoration:underline;padding:10px;color:inherit" data-act="pet-choose-open" data-val="'+p.id+'">換寵物外型（等級、經驗值和飼料都保留）</button></div>'
+      :"")+"</section>";
 }
 function familyPetsHtml(scopePid){
   if(!store.profiles.length)return "";
+  /* View-only: looking at the family pets never switches profile and
+     never offers feeding. Your own pet is fed from your home pet card
+     (or your duo seat); everyone else's pet shows progress only
+     (level / XP / stage), not their food stock. */
   var h='<section class="pop-card" style="padding:20px;margin-top:16px" aria-label="全家寵物" data-zy="'+(scopePid||"off")+'">'
-    +'<div class="row"><h2>全家寵物排排站</h2><span class="dim" style="margin-left:auto;font-weight:800;font-size:14px">答對拿飼料，餵牠們長大進化</span></div>'
+    +'<div class="row"><h2>全家寵物排排站</h2><span class="dim" style="margin-left:auto;font-weight:800;font-size:14px">只能餵自己的寵物，其他人的只能看進度</span></div>'
     +'<div class="pet-row" style="margin-top:14px">';
   store.profiles.forEach(function(p){
     var info=petInfo(p);
-    h+='<button type="button" class="pet-mini" data-act="pick" data-val="'+p.id+'" data-zy="'+p.id+'" aria-label="選擇 '+esc(p.name)+' 和他的寵物">'
+    var mine=String(p.id)===String(deviceState.selectedId);
+    h+='<div class="pet-mini" data-zy="'+p.id+'" aria-label="'+esc(p.name)+' 的寵物進度">'
       +petArt(p,104)
       +'<span style="display:block;font-weight:900;margin-top:2px">'+esc(info.species?(info.pet.name||info.species.name):"還沒選寵物")+"</span>"
       +'<span class="dim" style="display:block;font-weight:800;font-size:13px">'+esc(p.name)
-      +(info.species?" · Lv."+info.level+" "+esc(petFormName(info))+" · "+esc(info.mood.label):"")+"</span>"
-      +'<span style="display:block;font-weight:900;font-size:13px;margin-top:2px">飼料 ×'+(info.pet.food||0)+"</span></button>";
+      +(mine?"（我的寵物）":"")
+      +(info.species?" · Lv."+info.level+" "+esc(petFormName(info))
+        +"（"+PET_STAGE_LABEL[info.stage]+"）":"")+"</span>"
+      +(info.species
+        ?'<span class="dim" style="display:block;font-weight:800;font-size:13px">經驗值 '
+          +info.xpIn+" / "+info.xpNeed+"</span>"
+        :"")
+      +(mine
+        ?'<span style="display:block;font-weight:900;font-size:13px;margin-top:2px">飼料 ×'+(info.pet.food||0)+"</span>"
+        :"")
+      +"</div>";
   });
   return h+"</div></section>";
 }
@@ -3916,7 +4057,7 @@ var view="picker";           /* picker|home|session|free|family|review|settings|
 var mainSession=null;
 var freeState=null,familyState=null,reviewState=null,settingsState=null;
 var duoState=null;
-function selectedProfile(){return profileById(store.selectedId);}
+function selectedProfile(){return profileById(deviceState.selectedId);}
 function go(v){
   if(view==="duo"&&v!=="duo"&&v!=="pet"){setQueueMode(false);if(duoState){duoState.panes.forEach(function(pn){if(pn.session)clearInterval(pn.session.timer);});}}
   if(v==="duo")setQueueMode(true);
@@ -4359,7 +4500,9 @@ function openPetChoose(pid,returnTo){
   var p=profileById(pid);if(!p)return;
   var pet=(store.pets&&store.pets[pid])||{};
   petChooseState={pid:pid,species:pet.species||defaultSpeciesFor(p),name:pet.name||"",returnTo:returnTo||"home"};
-  store.selectedId=pid;saveStore();go("pet");
+  /* duo seat choosing a pet must not change this device's main profile */
+  if(returnTo!=="duo")setSelectedId(pid);
+  go("pet");
 }
 function closePetChoose(){
   var back=petChooseState?petChooseState.returnTo:"home";
@@ -4378,9 +4521,17 @@ function startMainSession(){
 }
 function initDuo(){
   var kids=store.profiles.filter(function(p){return isChild(p.level);});
-  var left=(kids[0]||store.profiles[0]||{}).id||null;
-  var right=(kids[1]||store.profiles.find(function(p){return p.id!==left;})||{}).id||null;
+  var exists=function(id){return id!=null&&store.profiles.some(function(p){return p.id===id;});};
+  /* left/right seats are this device's own choice, remembered locally
+     and never synced to another device */
+  var left=exists(deviceState.duoLeftId)?deviceState.duoLeftId
+    :(kids[0]||store.profiles[0]||{}).id||null;
+  var right=(exists(deviceState.duoRightId)&&deviceState.duoRightId!==left)
+    ?deviceState.duoRightId
+    :(kids.find(function(p){return p.id!==left;})
+      ||store.profiles.find(function(p){return p.id!==left;})||{}).id||null;
   duoState={panes:[{pid:left,session:null},{pid:right,session:null}]};
+  setDuoIds(left,right);
   setQueueMode(true);
 }
 document.addEventListener("click",function(ev){
@@ -4389,8 +4540,10 @@ document.addEventListener("click",function(ev){
   var card=el.getAttribute("data-card")?cards[el.getAttribute("data-card")]:null;
   switch(act){
     case "pick": {
-      store.selectedId=Number(val);saveStore();
-      var pp=profileById(store.selectedId);
+      /* device-local only: picking a profile must not sync/upload,
+         or the other sister's device would switch profiles too */
+      setSelectedId(Number(val));
+      var pp=profileById(deviceState.selectedId);
       if(pp&&needsPet(pp))openPetChoose(pp.id,"home");else go("home");
       break;
     }
@@ -4448,7 +4601,7 @@ document.addEventListener("click",function(ev){
     case "card-skip":
       if(card)cardSkip(card);break;
     case "switch":
-      store.selectedId=null;saveStore();go("picker");break;
+      setSelectedId(null);go("picker");break;
     case "go-home":go(selectedProfile()?"home":"picker");break;
     case "start-session":startMainSession();break;
     case "session-home":
@@ -4514,7 +4667,7 @@ document.addEventListener("click",function(ev){
       saveStore();render();break;
     }
     case "go-settings":
-      settingsState={editingId:store.selectedId||(store.profiles[0]||{}).id||null,confirmDelete:null,eyeStage:"locked",eyeGate:null,eyeError:"",backupStage:"locked",backupGate:null,backupError:"",backupCode:"",backupImportText:"",backupPending:null,backupDone:"",syncStage:"locked",syncGate:null,syncError:"",syncDone:"",syncCodeText:"",syncBusy:false,syncConfirmDisable:false};
+      settingsState={editingId:deviceState.selectedId||(store.profiles[0]||{}).id||null,confirmDelete:null,eyeStage:"locked",eyeGate:null,eyeError:"",backupStage:"locked",backupGate:null,backupError:"",backupCode:"",backupImportText:"",backupPending:null,backupDone:"",syncStage:"locked",syncGate:null,syncError:"",syncDone:"",syncCodeText:"",syncBusy:false,syncConfirmDisable:false};
       go("settings");break;
     case "settings-pick":
       settingsState.editingId=Number(val);settingsState.confirmDelete=null;render();break;
@@ -4558,7 +4711,8 @@ document.addEventListener("click",function(ev){
       if(store.exam)delete store.exam[did];
       if(store.pets)delete store.pets[did];
       if(store.eye&&store.eye.usage)delete store.eye.usage[did];
-      if(store.selectedId===did)store.selectedId=null;
+      if(deviceState.selectedId===did)setSelectedId(null);
+      validateDeviceSelection();
       saveStore();
       settingsState.editingId=(store.profiles[0]||{}).id||null;
       settingsState.confirmDelete=null;render();break;
@@ -4569,7 +4723,9 @@ document.addEventListener("click",function(ev){
       go(selectedProfile()?"home":"picker");break;
     case "duo-pick": {
       var parts=val.split(":");
-      duoState.panes[Number(parts[0])].pid=Number(parts[1]);render();break;
+      duoState.panes[Number(parts[0])].pid=Number(parts[1]);
+      setDuoIds(duoState.panes[0].pid,duoState.panes[1].pid);
+      render();break;
     }
     case "duo-start": {
       var di=Number(val),dp=profileById(duoState.panes[di].pid);
@@ -4666,11 +4822,12 @@ document.addEventListener("click",function(ev){
       /* per-person merge: nobody's progress is overwritten by the other
          sister's record; settings stay with this device */
       var mergedImport=mergeStores(store,incoming);
-      try{localStorage.setItem(LS_KEY,JSON.stringify(mergedImport.data));}catch(e){
+      try{localStorage.setItem(LS_KEY,JSON.stringify(stripDeviceFields(mergedImport.data)));}catch(e){
         settingsState.backupError="匯入失敗：這台裝置存不下紀錄，進度沒有被更動。";
         settingsState.backupPending=null;render();break;
       }
       loadStore();
+      validateDeviceSelection();
       settingsState.backupPending=null;
       settingsState.backupImportText="";
       settingsState.backupCode="";
@@ -4686,7 +4843,7 @@ document.addEventListener("click",function(ev){
         settingsState.backupDone+=" 雲端同步已啟用，合併後的紀錄正在上傳雲端，其他裝置會逐人合併收到。";
         uploadSyncNow();
       }
-      settingsState.editingId=store.selectedId||(store.profiles[0]||{}).id||null;
+      settingsState.editingId=deviceState.selectedId||(store.profiles[0]||{}).id||null;
       settingsState.confirmDelete=null;
       render();break;
     }
@@ -4873,6 +5030,7 @@ document.addEventListener("keydown",function(ev){
 });
 
 /* ---------- init ---------- */
+loadDeviceState();
 loadStore();
 loadSyncMeta();
 if("speechSynthesis" in window)window.speechSynthesis.getVoices();
