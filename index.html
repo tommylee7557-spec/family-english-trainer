@@ -868,7 +868,10 @@ function validateDeviceSelection(){
 }
 function seedStore(){
   return {nextId:5,
-    profiles:PRESETS.map(function(p,i){return {id:i+1,name:p.name,emoji:p.emoji,color:p.color,level:p.level,dailyMinutes:p.dailyMinutes,rate:1,showZh:true,zhuyin:p.level==="toddler",examWords:p.name==="大女兒"};}),
+    /* preset uids are the same on every device, so 爸爸/媽媽/大女兒/小女兒
+       are recognised as the same person even after a rename */
+    profiles:PRESETS.map(function(p,i){return {id:i+1,uid:"preset-"+(i+1),updatedAt:0,name:p.name,emoji:p.emoji,color:p.color,level:p.level,dailyMinutes:p.dailyMinutes,rate:1,showZh:true,zhuyin:p.level==="toddler",examWords:p.name==="大女兒"};}),
+    deletedProfiles:[],
     attempts:[],sessions:[],reviews:{},pets:{},petV2:1,progress:{},mastery:{},exam:{},progV1:1,noRepeatV1:1,
     eye:{dailyLimit:15,contMin:40,restMin:10,usage:{}},petClock:{sleep:"22:00",wake:"06:00"}};
 }
@@ -882,6 +885,31 @@ function loadStore(){
         deviceState.selectedId=store.selectedId;persistDeviceState();
       }
       stripDeviceFields(store);
+      if(!Array.isArray(store.deletedProfiles))store.deletedProfiles=[];
+      /* profiles created before uids existed: the four seeded family
+         members get their stable preset uid; later additions keep no uid
+         until edited/merged, so two devices that each added a different
+         person are never forced into one identity here */
+      store.profiles.forEach(function(p){
+        if(!p.uid&&Number(p.id)>=1&&Number(p.id)<=PRESETS.length)
+          p.uid="preset-"+Number(p.id);
+      });
+      /* a deleted person must not linger locally if an older record
+         (cloud pull / import code) brought them back before tombstones */
+      var beforeCount=store.profiles.length;
+      store.profiles=store.profiles.filter(function(p){
+        return !isTombstoned(p,store.deletedProfiles);});
+      if(store.profiles.length!==beforeCount){
+        var alive={};store.profiles.forEach(function(p){alive[String(p.id)]=1;});
+        store.attempts=(store.attempts||[]).filter(function(a){return alive[String(a.pid)];});
+        store.sessions=(store.sessions||[]).filter(function(x){return alive[String(x.pid)];});
+        ["reviews","pets","progress","mastery","exam"].forEach(function(k){
+          if(store[k])Object.keys(store[k]).forEach(function(kk){
+            if(!alive[kk])delete store[k][kk];});});
+        if(store.eye&&store.eye.usage)Object.keys(store.eye.usage).forEach(function(kk){
+          if(!alive[kk])delete store.eye.usage[kk];});
+        saveStore();
+      }
       store.attempts=store.attempts||[];store.sessions=store.sessions||[];store.reviews=store.reviews||{};
       store.pets=store.pets||{};
       if(!store.eye||!store.petClock){eyeCfg();petClockCfg();saveStore();}
@@ -1001,7 +1029,13 @@ function unwrapBackupObj(obj){
   return null;
 }
 function validBackupObj(obj){
-  if(!obj||!Array.isArray(obj.profiles)||!obj.profiles.length)return false;
+  if(!obj||!Array.isArray(obj.profiles))return false;
+  /* an empty family is only valid when it carries deletion tombstones,
+     otherwise it is a broken/empty code and must not wipe this device */
+  if(!obj.profiles.length
+      &&!(Array.isArray(obj.deletedProfiles)&&obj.deletedProfiles.length))
+    return false;
+  if(obj.deletedProfiles!=null&&!Array.isArray(obj.deletedProfiles))return false;
   for(var i=0;i<obj.profiles.length;i++){
     var pr=obj.profiles[i];
     if(!pr||typeof pr!=="object"||pr.id==null||!pr.name)return false;
@@ -1026,7 +1060,7 @@ function parseBackupCode(text){
 }
 function summarizeData(obj){
   if(!obj||!obj.profiles)return "（沒有資料）";
-  var names=obj.profiles.map(function(p){return p.name;}).join("、");
+  var names=obj.profiles.map(function(p){return p.name;}).join("、")||"（沒有家人）";
   var atts=(obj.attempts||[]).length,sess=(obj.sessions||[]).length,pets=0;
   if(obj.pets)Object.keys(obj.pets).forEach(function(k){if(obj.pets[k]&&obj.pets[k].species)pets++;});
   return "家人："+names+" · 練習紀錄 "+atts+" 題 · 上課 "+sess+" 次 · 寵物 "+pets+" 隻";
@@ -1035,14 +1069,22 @@ function summarizeData(obj){
 /* ---------- per-person merge (import + cloud sync) ----------
    Sisters may practise on different devices, so a whole-record overwrite
    would erase whoever played on the other device. Import and cloud sync
-   therefore merge person by person: profiles are matched by name first,
-   then by id; for each person the side with more progress wins (pet XP +
-   stars + completed lessons, unspent food counted at its XP value so
-   whether the pet was fed yet cannot flip the winner); people who only
-   exist on one side are kept/added. Family settings (profiles, eye-care
-   and pet-clock config) always stay with the local device. Eye-care usage
-   is merged by taking the larger count, so importing can never reset a
-   child's daily limit. */
+   therefore merge person by person. Identity is the profile uid (the four
+   seeded members share preset uids on every device; anyone added later
+   gets a fresh uid), so renaming someone edits that same profile and can
+   never split them into two people. Legacy profiles without a uid fall
+   back to name, then id+level/avatar hints. For each person the side with
+   more progress wins (pet XP + stars + completed lessons, unspent food
+   counted at its XP value so whether the pet was fed yet cannot flip the
+   winner); people who only exist on one side are kept/added. Profile
+   settings (name, level, avatar…) come from whichever side edited them
+   most recently (profile.updatedAt), so a rename propagates instead of
+   reverting; eye-care and pet-clock config stay with the local device.
+   Deletions leave a tombstone in deletedProfiles that syncs/imports with
+   the record: a tombstoned person is dropped from both sides before
+   matching, so the other device (or an old export code) cannot bring a
+   deleted person back. Eye-care usage is merged by taking the larger
+   count, so importing can never reset a child's daily limit. */
 function cloneData(obj){return obj==null?obj:JSON.parse(JSON.stringify(obj));}
 function canonicalJson(v){
   if(v===null||typeof v!=="object")return JSON.stringify(v);
@@ -1078,37 +1120,98 @@ function comparePersonStats(a,b){
   return (a.hasPet?1:0)-(b.hasPet?1:0);
 }
 function normName(n){return String(n||"").trim().toLowerCase();}
-function mergePlan(localData,incomingData){
-  var locals=(localData&&localData.profiles)||[];
-  var incomings=(incomingData&&incomingData.profiles)||[];
-  var usedLocal={},matchedIncoming={};
-  incomings.forEach(function(ip,ii){
-    for(var i=0;i<locals.length;i++){
-      if(!usedLocal[i]&&normName(locals[i].name)===normName(ip.name)){
-        usedLocal[i]=1;matchedIncoming[ii]=i;break;
-      }
-    }
+function newProfileUid(){
+  return "u"+Date.now().toString(36)+"-"
+    +Math.random().toString(36).slice(2,10);
+}
+/* Stamp a profile edit so merges keep the newest settings (rename, level,
+   avatar…) instead of whichever device happens to be local. Legacy added
+   profiles gain their uid here, on first edit. */
+function touchProfile(p){
+  if(!p)return;
+  if(!p.uid){
+    var n=Number(p.id);
+    p.uid=(n>=1&&n<=PRESETS.length)?"preset-"+n:newProfileUid();
+  }
+  p.updatedAt=Date.now();
+}
+function tombstonesOf(data){
+  return (data&&Array.isArray(data.deletedProfiles))?data.deletedProfiles:[];
+}
+function isTombstoned(profile,tombs){
+  if(!profile||!tombs||!tombs.length)return false;
+  return tombs.some(function(t){
+    if(!t)return false;
+    if(t.uid&&profile.uid)return String(t.uid)===String(profile.uid);
+    /* one side predates uids: fall back to the id+name recorded at
+       deletion time */
+    return t.id!=null&&String(t.id)===String(profile.id)
+      &&normName(t.name)===normName(profile.name);
   });
-  incomings.forEach(function(ip,ii){
-    if(matchedIncoming[ii]!=null)return;
-    for(var i=0;i<locals.length;i++){
-      /* id alone is not identity: two devices can each add a different
-         person and both get id 5. Only fall back to id when level and
-         avatar also agree, i.e. the same person renamed on one device.
-         Splitting a renamed profile into two is recoverable; merging
-         two different people is not. */
-      var lp=locals[i];
-      var sameHints=lp.level===ip.level
-        &&((lp.emoji&&ip.emoji&&lp.emoji===ip.emoji)
-          ||(!lp.emoji&&!ip.emoji&&lp.color&&lp.color===ip.color));
-      if(!usedLocal[i]&&String(lp.id)===String(ip.id)&&sameHints){
-        usedLocal[i]=1;matchedIncoming[ii]=i;break;
+}
+function unionTombstones(a,b){
+  var seen={},out=[];
+  tombstonesOf(a).concat(tombstonesOf(b)).forEach(function(t){
+    if(!t||(t.uid==null&&t.id==null))return;
+    var key=t.uid?("uid:"+t.uid):("id:"+t.id+"|"+normName(t.name));
+    if(seen[key])return;
+    seen[key]=1;out.push(cloneData(t));
+  });
+  return out;
+}
+function mergePlan(localData,incomingData){
+  var tombs=unionTombstones(localData,incomingData);
+  var allLocals=(localData&&localData.profiles)||[];
+  var allIncomings=(incomingData&&incomingData.profiles)||[];
+  /* deleted people are dropped before matching, from both sides */
+  var locals=allLocals.filter(function(p){return !isTombstoned(p,tombs);});
+  var incomings=allIncomings.filter(function(p){return !isTombstoned(p,tombs);});
+  var usedLocal={},matchedIncoming={};
+  function tryMatch(pred){
+    incomings.forEach(function(ip,ii){
+      if(matchedIncoming[ii]!=null)return;
+      for(var i=0;i<locals.length;i++){
+        if(!usedLocal[i]&&pred(locals[i],ip)){
+          usedLocal[i]=1;matchedIncoming[ii]=i;break;
+        }
       }
-    }
+    });
+  }
+  /* 1) same uid = same person, whatever either side renamed them to */
+  tryMatch(function(lp,ip){
+    return !!lp.uid&&!!ip.uid&&String(lp.uid)===String(ip.uid);});
+  /* 2) same name (legacy profiles without uid; also same-id legacy
+        profiles that were edited independently and gained different uids).
+        Different uids with different ids are different people who happen
+        to share a name, e.g. someone deleted and re-added. */
+  tryMatch(function(lp,ip){
+    if(normName(lp.name)!==normName(ip.name))return false;
+    if(lp.uid&&ip.uid&&String(lp.uid)!==String(ip.uid))
+      return String(lp.id)===String(ip.id);
+    return true;
+  });
+  /* 3) renamed legacy profile: id alone is not identity for added people
+        (two devices can each add a different person and both get id 5),
+        so require level+avatar hints too — except the four seeded ids,
+        which are the same family member on every device by construction.
+        Splitting a renamed profile into two is recoverable (delete the
+        extra, tombstone keeps it gone); merging two different people is
+        not. */
+  tryMatch(function(lp,ip){
+    if(String(lp.id)!==String(ip.id))return false;
+    if(lp.uid&&ip.uid&&String(lp.uid)!==String(ip.uid))return false;
+    var n=Number(lp.id);
+    if(n>=1&&n<=PRESETS.length)return true;
+    return lp.level===ip.level
+      &&((lp.emoji&&ip.emoji&&lp.emoji===ip.emoji)
+        ||(!lp.emoji&&!ip.emoji&&lp.color&&lp.color===ip.color));
   });
   var usedIds={},maxId=0;
   locals.concat(incomings).forEach(function(p){
     var n=Number(p.id);if(isFinite(n)&&n>maxId)maxId=n;
+  });
+  tombs.forEach(function(t){
+    var n=Number(t.id);if(isFinite(n)&&n>maxId)maxId=n;
   });
   locals.forEach(function(p){usedIds[String(p.id)]=1;});
   var nextAlloc=maxId+1,plan=[];
@@ -1119,13 +1222,16 @@ function mergePlan(localData,incomingData){
     });
     if(ii<0){
       plan.push({localProfile:lp,incomingProfile:null,targetId:lp.id,
-        winner:"local",isNew:false,
+        winner:"local",isNew:false,displayName:lp.name,
         localStats:personStats(localData,lp.id),incomingStats:null});
     }else{
       var ip=incomings[ii];
       var ls=personStats(localData,lp.id),is=personStats(incomingData,ip.id);
+      /* settings (incl. name) from the most recently edited side */
+      var newer=(ip.updatedAt||0)>(lp.updatedAt||0)?ip:lp;
       plan.push({localProfile:lp,incomingProfile:ip,targetId:lp.id,
         winner:comparePersonStats(is,ls)>0?"incoming":"local",isNew:false,
+        displayName:newer.name,settingsProfile:newer,
         localStats:ls,incomingStats:is});
     }
   });
@@ -1135,8 +1241,19 @@ function mergePlan(localData,incomingData){
     if(usedIds[String(targetId)])targetId=nextAlloc++;
     usedIds[String(targetId)]=1;
     plan.push({localProfile:null,incomingProfile:ip,targetId:targetId,
-      winner:"incoming",isNew:true,localStats:null,
+      winner:"incoming",isNew:true,displayName:ip.name,localStats:null,
       incomingStats:personStats(incomingData,ip.id)});
+  });
+  /* surface deletions in previews so a parent sees who will disappear */
+  var deletedSeen={};
+  allLocals.concat(allIncomings).forEach(function(p){
+    if(!isTombstoned(p,tombs))return;
+    var key=p.uid?("uid:"+p.uid):("id:"+p.id+"|"+normName(p.name));
+    if(deletedSeen[key])return;
+    deletedSeen[key]=1;
+    plan.push({localProfile:null,incomingProfile:null,targetId:p.id,
+      winner:"deleted",isNew:false,deleted:true,displayName:p.name,
+      localStats:null,incomingStats:null});
   });
   return plan;
 }
@@ -1160,6 +1277,7 @@ function mergeStores(localData,incomingData){
   Object.keys(incomingData).forEach(function(k){
     if(!(k in merged))merged[k]=cloneData(incomingData[k]);
   });
+  merged.deletedProfiles=unionTombstones(localData,incomingData);
   merged.profiles=[];merged.attempts=[];merged.sessions=[];
   merged.reviews={};merged.pets={};merged.progress={};
   merged.mastery={};merged.exam={};
@@ -1169,8 +1287,20 @@ function mergeStores(localData,incomingData){
   var incomingUsage=(incomingData.eye&&incomingData.eye.usage)||{};
   merged.eye.usage={};
   plan.forEach(function(en){
-    var profile=cloneData(en.localProfile||en.incomingProfile);
+    if(en.deleted)return;
+    /* profile settings from the most recently edited side, so a rename
+       made on either device sticks; progress below still comes from the
+       side with more of it, independently */
+    var profile=cloneData(en.settingsProfile||en.localProfile||en.incomingProfile);
     profile.id=en.targetId;
+    if(!profile.uid){
+      var uidSrc=(en.localProfile&&en.localProfile.uid)
+        ||(en.incomingProfile&&en.incomingProfile.uid)||null;
+      if(uidSrc)profile.uid=uidSrc;
+    }
+    profile.updatedAt=Math.max(
+      (en.localProfile&&en.localProfile.updatedAt)||0,
+      (en.incomingProfile&&en.incomingProfile.updatedAt)||0);
     merged.profiles.push(profile);
     var src=en.winner==="incoming"?incomingData:localData;
     var srcPid=en.winner==="incoming"?en.incomingProfile.id:en.localProfile.id;
@@ -1195,14 +1325,21 @@ function mergeStores(localData,incomingData){
   });
   var localIds={};
   (localData.profiles||[]).forEach(function(p){localIds[String(p.id)]=1;});
+  /* orphan rows are kept, except a deleted person's: their progress must
+     not survive in the merged record */
+  var deadLocalIds={};
+  (localData.profiles||[]).forEach(function(p){
+    if(isTombstoned(p,merged.deletedProfiles))deadLocalIds[String(p.id)]=1;});
   (localData.attempts||[]).forEach(function(a){
-    if(!localIds[String(a.pid)])merged.attempts.push(cloneData(a));
+    if(!localIds[String(a.pid)]&&!deadLocalIds[String(a.pid)])
+      merged.attempts.push(cloneData(a));
   });
   (localData.sessions||[]).forEach(function(s){
-    if(!localIds[String(s.pid)])merged.sessions.push(cloneData(s));
+    if(!localIds[String(s.pid)]&&!deadLocalIds[String(s.pid)])
+      merged.sessions.push(cloneData(s));
   });
   Object.keys(localUsage).forEach(function(k){
-    if(!localIds[k])merged.eye.usage[k]=cloneData(localUsage[k]);
+    if(!localIds[k]&&!deadLocalIds[k])merged.eye.usage[k]=cloneData(localUsage[k]);
   });
   function byDate(x,y){
     var d=String(x.date||"");var e=String(y.date||"");
@@ -1218,6 +1355,10 @@ function mergeStores(localData,incomingData){
   var maxId=0;
   merged.profiles.forEach(function(p){
     var n=Number(p.id);if(isFinite(n)&&n>maxId)maxId=n;
+  });
+  /* never reuse a deleted person's id for someone new */
+  merged.deletedProfiles.forEach(function(t){
+    var n=Number(t.id);if(isFinite(n)&&n>maxId)maxId=n;
   });
   merged.nextId=Math.max(merged.nextId||0,incomingData.nextId||0,maxId+1);
   /* selection is device-local: a merge (sync pull or import) must
@@ -1237,16 +1378,20 @@ function statsLabel(st){
 function mergePlanHtml(plan,localLabel,incomingLabel){
   var h='<ul style="margin:10px 0;padding-left:22px;font-weight:800;line-height:1.7">';
   plan.forEach(function(en){
-    var name=en.localProfile?en.localProfile.name:en.incomingProfile.name;
+    var name=en.displayName
+      ||(en.localProfile?en.localProfile.name:en.incomingProfile.name);
     var verdict;
-    if(en.isNew)verdict="➕ 新增這個人，用"+incomingLabel+"的進度";
+    if(en.deleted)verdict="🗑 已刪除，兩邊都不會再出現這個人";
+    else if(en.isNew)verdict="➕ 新增這個人，用"+incomingLabel+"的進度";
     else if(!en.incomingProfile)verdict="✅ "+localLabel+"獨有，保留不動";
     else if(en.winner==="incoming")verdict="✅ 用"+incomingLabel+"的進度（比較多）";
     else verdict="✅ 保留"+localLabel+"的進度（比較多或一樣）";
     h+="<li><strong>"+esc(name)+"</strong>";
+    if(en.deleted){h+="<br>"+verdict+"</li>";return;}
     if(en.localProfile&&en.incomingProfile
         &&normName(en.localProfile.name)!==normName(en.incomingProfile.name))
-      h+="（"+incomingLabel+"叫「"+esc(en.incomingProfile.name)+"」）";
+      h+="（"+localLabel+"叫「"+esc(en.localProfile.name)+"」、"
+        +incomingLabel+"叫「"+esc(en.incomingProfile.name)+"」，是同一人，保留最新改的名字）";
     h+="<br>"+localLabel+"："+esc(en.localProfile?statsLabel(en.localStats):"沒有這個人")
       +"<br>"+incomingLabel+"："+esc(en.incomingProfile?statsLabel(en.incomingStats):"沒有這個人")
       +"<br>"+verdict+"</li>";
@@ -1255,7 +1400,9 @@ function mergePlanHtml(plan,localLabel,incomingLabel){
 }
 function mergePlanSummary(plan,localLabel,incomingLabel){
   return plan.map(function(en){
-    var name=en.localProfile?en.localProfile.name:en.incomingProfile.name;
+    var name=en.displayName
+      ||(en.localProfile?en.localProfile.name:en.incomingProfile.name);
+    if(en.deleted)return name+"已刪除";
     if(en.isNew)return name+"新增";
     if(!en.incomingProfile)return name+"保留"+localLabel;
     return name+(en.winner==="incoming"?"用"+incomingLabel:"保留"+localLabel);
@@ -1438,6 +1585,11 @@ function applyMergedData(mergedData){
   syncApplying=false;
   if(settingsState&&!profileById(settingsState.editingId))
     settingsState.editingId=deviceState.selectedId||(store.profiles[0]||{}).id||null;
+  if(settingsState&&settingsState.confirmDelete!=null
+      &&!profileById(settingsState.confirmDelete)){
+    settingsState.confirmDelete=null;settingsState.deleteStage=null;
+    settingsState.deleteGate=null;settingsState.deleteError="";
+  }
   return true;
 }
 /* Merge the cloud record into this device person by person. The sister
@@ -4351,13 +4503,17 @@ function renderSettings(){
   var ss=settingsState;
   var editing=profileById(ss.editingId)||store.profiles[0]||null;
   var h=backBtn(selectedProfile()?"go-home":"switch")+"<h1>家人設定</h1>"
-    +'<p class="dim" style="font-weight:800;margin:0 0 14px">每個人的名字、程度、每天分鐘數和 Q 版頭像都可以在這裡改，進度分開計算。</p>';
+    +'<p class="dim" style="font-weight:800;margin:0 0 14px">每個人的名字、程度、每天分鐘數和 Q 版頭像都可以在這裡改，進度分開計算。改名字只會改這位家人，不會多出一位；也可以新增家人，刪除家人需要家長回答除法驗證。</p>';
   h+='<div class="row" style="flex-wrap:wrap" role="group" aria-label="選擇家人">';
   store.profiles.forEach(function(p){
     h+='<button type="button" class="chip'+(editing&&editing.id===p.id?" on":"")+'" aria-pressed="'+(!!editing&&editing.id===p.id)+'" data-act="settings-pick" data-val="'+p.id+'" data-zy="off">'+esc(p.name)+"</button>";
   });
   h+='<button type="button" class="chip" data-act="settings-add">＋ 新增家人</button></div>';
-  var missing=PRESETS.filter(function(pr){return !store.profiles.some(function(p){return p.name===pr.name;});});
+  /* a preset member who was renamed is still that member (same uid),
+     so quick-add must not offer them again and create a duplicate */
+  var missing=PRESETS.filter(function(pr,pi){
+    return !store.profiles.some(function(p){
+      return p.uid==="preset-"+(pi+1)||p.name===pr.name;});});
   if(missing.length){
     h+='<div class="row" style="flex-wrap:wrap;margin-top:12px"><span class="dim" style="font-weight:900">快速加入：</span>';
     missing.forEach(function(pr,i){
@@ -4371,7 +4527,8 @@ function renderSettings(){
   h+='<div class="row">'+avatarHtml(p,76,true)+'<div><p style="font-size:21px;font-weight:900;margin:0">'+esc(p.name)+'</p>'
     +'<p class="dim" style="font-weight:800;margin:2px 0 0">'+LEVEL_LABEL[p.level]+" · 每天 "+p.dailyMinutes+" 分鐘 · "+esc(DATA.AVATAR_LABEL[p.emoji]||"")+"</p></div></div>";
   h+='<label class="flabel" for="set-name">名字</label>'
-    +'<input type="text" id="set-name" maxlength="20" value="'+esc(p.name)+'" data-setting="name">';
+    +'<input type="text" id="set-name" maxlength="20" value="'+esc(p.name)+'" data-setting="name">'
+    +'<p class="dim" style="font-weight:800;margin:8px 0 0">改名字是改這位家人本人，進度和寵物都不會變，也不會多出一位成員；同步後其他裝置也會跟著改。</p>';
   h+='<span class="flabel">程度</span><div style="display:grid;gap:8px" role="group" aria-label="程度">';
   LEVELS.forEach(function(lv){
     h+='<button type="button" class="opt'+(p.level===lv?" right":"")+'" style="margin-top:0" data-act="settings-level" data-val="'+lv+'" aria-pressed="'+(p.level===lv)+'">'+LEVEL_LABEL[lv]+" — "+LEVEL_DESC[lv]+"</button>";
@@ -4426,12 +4583,30 @@ function renderSettings(){
   });
   h+="</div>";
   h+='<div style="margin-top:26px;border-top:3px dashed var(--border);padding-top:18px">';
-  if(ss.confirmDelete===p.id){
-    h+='<p style="font-weight:900;color:var(--coral)">確定要刪除「'+esc(p.name)+'」嗎？他的進度、星星、寵物和複習清單都會一起刪掉，無法復原。</p>'
-      +'<div class="row" style="flex-wrap:wrap"><button type="button" class="btn-pop" style="background:var(--coral);color:#fff;padding:12px 24px" data-act="settings-delete-yes">確定刪除</button>'
-      +'<button type="button" class="btn-pop" style="background:var(--surface);padding:12px 24px" data-act="settings-delete-no">取消</button></div>';
+  if(ss.confirmDelete===p.id&&ss.deleteStage==="gate"&&ss.deleteGate){
+    h+='<p style="font-weight:900;color:var(--coral);margin-top:0">🔒 刪除「'+esc(p.name)+'」前，請家長先回答除法驗證，避免誤刪。</p>'
+      +'<p style="font-weight:900">家長驗證：'+ss.deleteGate.a+" "+ss.deleteGate.op+" "+ss.deleteGate.b+" = ?</p>"
+      +(ss.deleteError?'<p style="font-weight:900;color:var(--coral)">'+esc(ss.deleteError)+"</p>":"")
+      +'<div class="row" style="flex-wrap:wrap"><input type="number" inputmode="numeric" id="delete-gate-input" aria-label="家長驗證答案" style="width:140px;text-align:center">'
+      +'<button type="button" class="btn-pop" style="background:var(--volt);color:var(--on-volt);padding:12px 26px" data-act="settings-delete-gate-check">確定</button>'
+      +'<button type="button" style="font-weight:900;padding:10px" data-act="settings-delete-no">取消，不刪了</button></div>';
+  }else if(ss.confirmDelete===p.id&&ss.deleteStage==="confirm"){
+    var dst=personStats(store,p.id),dsum=summary(p),dpet=petInfo(p);
+    h+='<p style="font-weight:900;color:var(--coral);margin-top:0">最後確認：真的要刪除「'+esc(p.name)+'」嗎？</p>'
+      +'<div style="border:3px dashed var(--coral);border-radius:1.5rem;padding:16px;margin:10px 0">'
+      +'<p style="font-weight:900;margin:0 0 8px">「'+esc(p.name)+'」目前的進度（刪除後全部消失，無法復原）：</p>'
+      +'<ul style="margin:0;padding-left:22px;font-weight:800;line-height:1.8">'
+      +"<li>程度："+LEVEL_LABEL[p.level]+" · 每天 "+p.dailyMinutes+" 分鐘</li>"
+      +"<li>星星 "+dsum.totalStars+" 顆 · 練習紀錄 "+dst.attempts+" 題 · 完成 "+dst.completed+" 課 · 上課 "+dsum.totalDays+" 天 · 連續 "+dsum.streak+" 天</li>"
+      +"<li>寵物："+(dpet.species?esc(dpet.pet.name||dpet.species.name)+"（"+esc(dpet.species.name)+"）Lv."+dpet.level+" · 經驗 "+dst.xp+" · 飼料 "+dst.food+" 份":"還沒選寵物"+(dst.food?" · 飼料 "+dst.food+" 份":""))+"</li>"
+      +"<li>複習清單 "+dst.reviews+" 句 · 已學單字／句子 "+dst.mastery+" 個</li>"
+      +"</ul>"
+      +'<p style="font-weight:900;margin:10px 0 0">刪除後同步到其他裝置，那邊的「'+esc(p.name)+'」也會一起刪除，不會再被帶回來。如果這是多出來的重複成員、或確定不要了，再按確定刪除。</p></div>'
+      +'<div class="row" style="flex-wrap:wrap"><button type="button" class="btn-pop" style="background:var(--coral);color:#fff;padding:12px 24px" data-act="settings-delete-yes">確定刪除「'+esc(p.name)+'」</button>'
+      +'<button type="button" class="btn-pop" style="background:var(--surface);padding:12px 24px" data-act="settings-delete-no">取消，不刪了</button></div>';
   }else{
-    h+='<button type="button" style="font-weight:900;color:var(--coral);padding:10px 4px" data-act="settings-delete">🗑 刪除這個檔案</button>';
+    h+='<button type="button" style="font-weight:900;color:var(--coral);padding:10px 4px" data-act="settings-delete">🗑 刪除這位家人（需家長除法驗證）</button>'
+      +'<p class="dim" style="font-weight:800;margin:0">多出來的重複成員可以在這裡刪掉；刪除前會先除法驗證，再顯示進度讓家長確認。</p>';
   }
   h+="</div></div>";
   h+=eyeSettingsHtml()+syncSettingsHtml()+backupSettingsHtml();
@@ -4667,20 +4842,28 @@ document.addEventListener("click",function(ev){
       saveStore();render();break;
     }
     case "go-settings":
-      settingsState={editingId:deviceState.selectedId||(store.profiles[0]||{}).id||null,confirmDelete:null,eyeStage:"locked",eyeGate:null,eyeError:"",backupStage:"locked",backupGate:null,backupError:"",backupCode:"",backupImportText:"",backupPending:null,backupDone:"",syncStage:"locked",syncGate:null,syncError:"",syncDone:"",syncCodeText:"",syncBusy:false,syncConfirmDisable:false};
+      settingsState={editingId:deviceState.selectedId||(store.profiles[0]||{}).id||null,confirmDelete:null,deleteStage:null,deleteGate:null,deleteError:"",eyeStage:"locked",eyeGate:null,eyeError:"",backupStage:"locked",backupGate:null,backupError:"",backupCode:"",backupImportText:"",backupPending:null,backupDone:"",syncStage:"locked",syncGate:null,syncError:"",syncDone:"",syncCodeText:"",syncBusy:false,syncConfirmDisable:false};
       go("settings");break;
     case "settings-pick":
-      settingsState.editingId=Number(val);settingsState.confirmDelete=null;render();break;
+      settingsState.editingId=Number(val);settingsState.confirmDelete=null;
+      settingsState.deleteStage=null;settingsState.deleteGate=null;settingsState.deleteError="";
+      render();break;
     case "settings-add": {
-      var np={id:store.nextId++,name:"新家人",emoji:"🦸",color:"#C9F2E4",level:"beginner",dailyMinutes:10,rate:1,showZh:true,zhuyin:false};
+      var np={id:store.nextId++,uid:newProfileUid(),updatedAt:Date.now(),name:"新家人",emoji:"🦸",color:"#C9F2E4",level:"beginner",dailyMinutes:10,rate:1,showZh:true,zhuyin:false};
       store.profiles.push(np);saveStore();
-      settingsState.editingId=np.id;render();break;
+      settingsState.editingId=np.id;settingsState.confirmDelete=null;
+      settingsState.deleteStage=null;settingsState.deleteGate=null;settingsState.deleteError="";
+      render();break;
     }
     case "settings-preset": {
       var pr=PRESETS.find(function(x){return x.name===val;});
-      if(pr){
-        var np2={id:store.nextId++,name:pr.name,emoji:pr.emoji,color:pr.color,level:pr.level,dailyMinutes:pr.dailyMinutes,rate:1,showZh:true,zhuyin:pr.level==="toddler",examWords:pr.name==="大女兒"};
+      if(pr&&!store.profiles.some(function(pp){return pp.name===pr.name;})){
+        /* fresh uid, not the preset uid: re-adding someone who was
+           deleted must not be instantly removed by their tombstone */
+        var np2={id:store.nextId++,uid:newProfileUid(),updatedAt:Date.now(),name:pr.name,emoji:pr.emoji,color:pr.color,level:pr.level,dailyMinutes:pr.dailyMinutes,rate:1,showZh:true,zhuyin:pr.level==="toddler",examWords:pr.name==="大女兒"};
         store.profiles.push(np2);saveStore();settingsState.editingId=np2.id;
+        settingsState.confirmDelete=null;settingsState.deleteStage=null;
+        settingsState.deleteGate=null;settingsState.deleteError="";
       }
       render();break;
     }
@@ -4694,14 +4877,52 @@ document.addEventListener("click",function(ev){
       if(act==="settings-zhuyin")ep.zhuyin=val==="1";
       if(act==="settings-color")ep.color=val;
       if(act==="settings-avatar")ep.emoji=val;
+      touchProfile(ep);
       saveStore();render();break;
     }
     case "settings-delete":
-      settingsState.confirmDelete=settingsState.editingId;render();break;
+      /* step 1: division lock, so a child cannot delete a family member */
+      settingsState.confirmDelete=settingsState.editingId;
+      settingsState.deleteStage="gate";
+      settingsState.deleteGate=makeMathGate();
+      settingsState.deleteError="";render();
+      setTimeout(function(){var di=document.getElementById("delete-gate-input");if(di)di.focus();},50);
+      break;
+    case "settings-delete-gate-check": {
+      var dgin=document.getElementById("delete-gate-input");
+      if(settingsState.deleteStage==="gate"&&settingsState.deleteGate&&dgin
+          &&Number(dgin.value)===settingsState.deleteGate.ans){
+        /* step 2: show that person's progress for a final confirmation */
+        settingsState.deleteStage="confirm";
+        settingsState.deleteGate=null;settingsState.deleteError="";
+      }else{
+        settingsState.deleteGate=makeMathGate();
+        settingsState.deleteError="答案不對喔，請家長再算一次。還沒有刪除任何人。";
+      }
+      render();
+      if(settingsState.deleteStage==="gate")
+        setTimeout(function(){var di2=document.getElementById("delete-gate-input");if(di2)di2.focus();},50);
+      break;
+    }
     case "settings-delete-no":
-      settingsState.confirmDelete=null;render();break;
+      settingsState.confirmDelete=null;settingsState.deleteStage=null;
+      settingsState.deleteGate=null;settingsState.deleteError="";render();break;
     case "settings-delete-yes": {
+      /* only reachable after the division gate + progress confirmation */
+      if(settingsState.deleteStage!=="confirm"
+          ||settingsState.confirmDelete!==settingsState.editingId){
+        settingsState.confirmDelete=null;settingsState.deleteStage=null;
+        settingsState.deleteGate=null;render();break;
+      }
       var did=settingsState.editingId;
+      var dp=profileById(did);
+      if(dp){
+        /* tombstone syncs/imports with the record, so other devices and
+           old export codes cannot bring this person back */
+        if(!Array.isArray(store.deletedProfiles))store.deletedProfiles=[];
+        store.deletedProfiles.push({uid:dp.uid||null,id:dp.id,name:dp.name,
+          deletedAt:Date.now()});
+      }
       store.profiles=store.profiles.filter(function(p){return p.id!==did;});
       store.attempts=store.attempts.filter(function(a){return a.pid!==did;});
       store.sessions=store.sessions.filter(function(s){return s.pid!==did;});
@@ -4712,10 +4933,13 @@ document.addEventListener("click",function(ev){
       if(store.pets)delete store.pets[did];
       if(store.eye&&store.eye.usage)delete store.eye.usage[did];
       if(deviceState.selectedId===did)setSelectedId(null);
+      if(familyState&&familyState.playerIds)
+        familyState.playerIds=familyState.playerIds.filter(function(x){return x!==did;});
       validateDeviceSelection();
       saveStore();
       settingsState.editingId=(store.profiles[0]||{}).id||null;
-      settingsState.confirmDelete=null;render();break;
+      settingsState.confirmDelete=null;settingsState.deleteStage=null;
+      settingsState.deleteGate=null;settingsState.deleteError="";render();break;
     }
     case "go-duo":
       initDuo();go("duo");break;
@@ -4844,7 +5068,8 @@ document.addEventListener("click",function(ev){
         uploadSyncNow();
       }
       settingsState.editingId=deviceState.selectedId||(store.profiles[0]||{}).id||null;
-      settingsState.confirmDelete=null;
+      settingsState.confirmDelete=null;settingsState.deleteStage=null;
+      settingsState.deleteGate=null;settingsState.deleteError="";
       render();break;
     }
     case "sync-gate-open":
@@ -5002,9 +5227,9 @@ document.addEventListener("change",function(ev){
   var el=ev.target.closest("[data-setting]");if(!el)return;
   var p=profileById(settingsState.editingId);if(!p)return;
   var key=el.getAttribute("data-setting");
-  if(key==="name"){var v=el.value.trim();if(v)p.name=v.slice(0,20);}
+  if(key==="name"){var v=el.value.trim();if(v&&v.slice(0,20)!==p.name){p.name=v.slice(0,20);touchProfile(p);}}
   if(key==="pet-name"){var pet2=petOf(p.id);var pv=el.value.trim();if(pv)pet2.name=pv.slice(0,12);}
-  if(key==="level"){p.level=el.value;if(p.level==="toddler"&&p.dailyMinutes<10)p.dailyMinutes=10;}
+  if(key==="level"){p.level=el.value;if(p.level==="toddler"&&p.dailyMinutes<10)p.dailyMinutes=10;touchProfile(p);}
   saveStore();render();
 });
 document.addEventListener("keydown",function(ev){
@@ -5019,6 +5244,9 @@ document.addEventListener("keydown",function(ev){
   }
   if(ev.key==="Enter"&&ev.target.id==="sync-code-input"){
     var eb=document.querySelector('[data-act="sync-enable"]');if(eb)eb.click();return;
+  }
+  if(ev.key==="Enter"&&ev.target.id==="delete-gate-input"){
+    var db=document.querySelector('[data-act="settings-delete-gate-check"]');if(db)db.click();return;
   }
   if(ev.key==="Enter"&&ev.target.id==="backup-gate-input"){
     var bb=document.querySelector('[data-act="backup-gate-check"]');if(bb)bb.click();return;
