@@ -919,6 +919,17 @@ function loadStore(){
       }
       store.attempts=store.attempts||[];store.sessions=store.sessions||[];store.reviews=store.reviews||{};
       store.pets=store.pets||{};
+      /* XP curve doubled from the 3rd stage on: convert each existing
+         pet once, preserving its level, stage and current-level
+         progress; only future XP/food needed grows. */
+      var petCurveChanged=false;
+      Object.keys(store.pets).forEach(function(k){
+        var pet=store.pets[k];
+        if(pet&&typeof pet==="object"&&!(pet.xpCurve>=2)){
+          convertPetToNewCurve(pet);petCurveChanged=true;
+        }
+      });
+      if(petCurveChanged)saveStore();
       if(!store.eye||!store.petClock){eyeCfg();petClockCfg();saveStore();}
       if(!store.petV2){store.petV2=1;
         store.profiles.forEach(function(p){if(p.level==="toddler"&&p.dailyMinutes<10)p.dailyMinutes=10;});
@@ -1106,7 +1117,10 @@ function personStats(data,pid){
   var pet=(data&&data.pets&&data.pets[pid])||{};
   var stars=atts.filter(function(a){return a.correct;}).length;
   var completed=Math.max(prog.completed||0,sess.length);
-  var xp=pet.xp||0,food=pet.food||0;
+  /* compare on the current (doubled-from-stage-3) XP curve, so a record
+     from before the doubling and one after it rank by real progress,
+     not by which scale its XP number happens to be written in */
+  var xp=effectivePetXp(pet),food=pet.food||0;
   function keyCount(obj){return obj&&typeof obj==="object"?Object.keys(obj).length:0;}
   return {attempts:atts.length,stars:stars,sessions:sess.length,
     lessons:Math.max(prog.lessons||0,completed),completed:completed,
@@ -1325,6 +1339,9 @@ function mergeStores(localData,incomingData){
       if(src[k]&&src[k][srcPid]!=null)
         merged[k][en.targetId]=cloneData(src[k][srcPid]);
     });
+    /* a winning record from before the XP doubling is converted here,
+       keeping its level/stage, so merged output is always new-curve */
+    if(merged.pets[en.targetId])convertPetToNewCurve(merged.pets[en.targetId]);
     var u=mergeEyeUsage(
       en.localProfile?localUsage[en.localProfile.id]:null,
       en.incomingProfile?incomingUsage[en.incomingProfile.id]:null);
@@ -2355,32 +2372,62 @@ var PET_TAP_PHRASES={
 };
 var petTap=null;
 function petFormName(info){return info.species?PET_FORM[info.species.id][info.stage]:"";}
-/* XP per level grows multiplicatively. Levels 1-12 keep the original
-   thresholds exactly (Lv.12 = 2000 XP) so existing pets keep their level
-   and stage; from Lv.12 on, each level needs about 1.35x the previous
-   level's XP. Evolution gates: Lv.2/4/7/11/15, so the XP (and food:
-   1 food = 10 XP) needed for each evolution roughly triples each time:
-   30 -> 120 -> 370 -> 1080 -> 2660 XP (3 -> 12 -> 37 -> 108 -> 266 food).
-   Stage is derived from XP only, never stored, so old export codes and
-   cloud records stay compatible. */
+/* XP per level grows multiplicatively, and evolution deliberately slows
+   down from the 3rd stage on: reaching 成長期 (Lv.4) keeps the original
+   thresholds, but every level step from Lv.4 onward needs TWICE the XP
+   (and therefore twice the food: 1 food = 10 XP) of the previous curve,
+   still growing about 1.35x per level after Lv.11. Evolution gates stay
+   Lv.2/4/7/11/15, so the XP needed to clear each stage is
+   30 -> 120 -> 740 -> 2160 -> 5310 XP (3 -> 12 -> 74 -> 216 -> 531 food):
+   every stage from the 3rd on costs well over twice the stage before it.
+   Existing pets are converted once (pet.xpCurve=2, see
+   convertPetToNewCurve): their level, stage and fraction of progress
+   through the current level are preserved exactly — nobody drops a
+   level or a stage — only the XP still needed from here on doubles.
+   Stage is derived from XP only, never stored. */
 var petAnim={},evoNotice=null,petChooseState=null;
-var PET_XP_BASE=[30,50,70,90,120,160,200,240,290,350,400];
+var PET_XP_BASE_OLD=[30,50,70,90,120,160,200,240,290,350,400];
+var PET_XP_BASE=[30,50,70,180,240,320,400,480,580,700,800];
 var PET_STAGE_LEVEL=[1,2,4,7,11,15];
-function petXpStep(lv){
-  if(lv<=PET_XP_BASE.length)return PET_XP_BASE[lv-1];
-  var step=PET_XP_BASE[PET_XP_BASE.length-1];
-  for(var i=PET_XP_BASE.length;i<lv;i++)step=Math.round(step*1.35/10)*10;
+function petXpStepFrom(base,lv){
+  if(lv<=base.length)return base[lv-1];
+  var step=base[base.length-1];
+  for(var i=base.length;i<lv;i++)step=Math.round(step*1.35/10)*10;
   return step;
 }
-function petXpForLevel(lv){
+function petXpStep(lv){return petXpStepFrom(PET_XP_BASE,lv);}
+function petXpForLevelFrom(base,lv){
   var total=0;
-  for(var i=1;i<lv;i++)total+=petXpStep(i);
+  for(var i=1;i<lv;i++)total+=petXpStepFrom(base,i);
   return total;
 }
-function petLevelFromXp(xp){
+function petXpForLevel(lv){return petXpForLevelFrom(PET_XP_BASE,lv);}
+function petLevelFromXpFrom(base,xp){
   var lv=1,total=0;
-  while(xp>=total+petXpStep(lv)){total+=petXpStep(lv);lv++;}
+  while(xp>=total+petXpStepFrom(base,lv)){total+=petXpStepFrom(base,lv);lv++;}
   return lv;
+}
+function petLevelFromXp(xp){return petLevelFromXpFrom(PET_XP_BASE,xp);}
+/* One-time conversion of a pre-doubling record: keep the pet's level,
+   stage and share of progress through its current level, expressed in
+   new-curve XP. Records already on the new curve (xpCurve>=2) and new
+   pets are untouched, so this is idempotent across load/import/sync. */
+function convertedPetXp(oldXp){
+  var xp=Math.max(0,oldXp||0);
+  var lv=petLevelFromXpFrom(PET_XP_BASE_OLD,xp);
+  var inOld=xp-petXpForLevelFrom(PET_XP_BASE_OLD,lv);
+  var inNew=Math.round(inOld*petXpStep(lv)/petXpStepFrom(PET_XP_BASE_OLD,lv));
+  return petXpForLevel(lv)+inNew;
+}
+function effectivePetXp(pet){
+  if(!pet)return 0;
+  return (pet.xpCurve>=2)?(pet.xp||0):convertedPetXp(pet.xp||0);
+}
+function convertPetToNewCurve(pet){
+  if(!pet||typeof pet!=="object"||pet.xpCurve>=2)return pet;
+  pet.xp=convertedPetXp(pet.xp||0);
+  pet.xpCurve=2;
+  return pet;
 }
 function petStageFromLevel(lv){
   var stage=0;
@@ -2389,8 +2436,8 @@ function petStageFromLevel(lv){
 }
 function petOf(pid){
   if(!store.pets)store.pets={};
-  if(!store.pets[pid])store.pets[pid]={species:null,name:"",xp:0,food:0,createdDate:todayKey(),lastFedDate:null,lastStreakDate:null};
-  return store.pets[pid];
+  if(!store.pets[pid])store.pets[pid]={species:null,name:"",xp:0,food:0,xpCurve:2,createdDate:todayKey(),lastFedDate:null,lastStreakDate:null};
+  return convertPetToNewCurve(store.pets[pid]);
 }
 function petMood(p,pet){
   if(!pet||!pet.species)return null;
@@ -2405,13 +2452,14 @@ function petMood(p,pet){
   return {id:"sleepy",label:"想睡覺"};
 }
 function petInfo(p){
-  var pet=(store.pets&&store.pets[p.id])||{species:null,name:"",xp:0,food:0};
-  var level=petLevelFromXp(pet.xp||0),stage=petStageFromLevel(level);
+  var pet=(store.pets&&store.pets[p.id])||{species:null,name:"",xp:0,food:0,xpCurve:2};
+  var xp=effectivePetXp(pet);
+  var level=petLevelFromXp(xp),stage=petStageFromLevel(level);
   var cur=petXpForLevel(level),next=petXpForLevel(level+1);
   var xpToEvo=stage<PET_STAGE_LEVEL.length-1
-    ?Math.max(0,petXpForLevel(PET_STAGE_LEVEL[stage+1])-(pet.xp||0)):null;
+    ?Math.max(0,petXpForLevel(PET_STAGE_LEVEL[stage+1])-xp):null;
   return {pet:pet,species:pet.species?PET_BY_ID[pet.species]:null,level:level,stage:stage,
-    xpIn:(pet.xp||0)-cur,xpNeed:next-cur,pct:Math.min(100,Math.round(((pet.xp||0)-cur)/(next-cur)*100)),
+    xpIn:xp-cur,xpNeed:next-cur,pct:Math.min(100,Math.round((xp-cur)/(next-cur)*100)),
     xpToEvo:xpToEvo,foodToEvo:xpToEvo==null?null:Math.ceil(xpToEvo/10),
     mood:(pet.species&&isBedtimeNow())?{id:"sleepy",label:"睡覺中"}:petMood(p,pet)};
 }
