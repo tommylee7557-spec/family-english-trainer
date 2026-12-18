@@ -2463,6 +2463,9 @@ function petInfo(p){
     xpToEvo:xpToEvo,foodToEvo:xpToEvo==null?null:Math.ceil(xpToEvo/10),
     mood:(pet.species&&isBedtimeNow())?{id:"sleepy",label:"睡覺中"}:petMood(p,pet)};
 }
+/* Completing one daily 10-minute training session awards 5 food
+   (on top of the 1 food per correct answer and any streak bonus). */
+var SESSION_FOOD_REWARD=5;
 function awardFood(pid,n){
   if(!n)return 0;
   var pet=petOf(pid);pet.food=(pet.food||0)+n;saveStore();return n;
@@ -4285,9 +4288,9 @@ function finishSession(sess){
     completeSession(sess.pid,Math.max(sess.elapsed,1),avg);
     var pet=petOf(sess.pid),streak=summary(profileById(sess.pid)).streak,streakBonus=0;
     if(streak>=2&&pet.lastStreakDate!==todayKey()){streakBonus=Math.min(streak,5);pet.lastStreakDate=todayKey();}
-    awardFood(sess.pid,5+streakBonus);
+    awardFood(sess.pid,SESSION_FOOD_REWARD+streakBonus);
     gainXp(sess.pid,20);
-    sess.petReward={food:5,streakBonus:streakBonus,xp:20,streak:streak};
+    sess.petReward={food:SESSION_FOOD_REWARD,streakBonus:streakBonus,xp:20,streak:streak};
   }
   chime();
 }
@@ -4302,7 +4305,7 @@ function renderSession(sess,compact){
       +'<p style="font-weight:800;position:relative">用了 <span class="mono">'+fmtTime(sess.elapsed)+"</span>"
       +(sess.avg!=null?' · 平均 <span class="mono">'+sess.avg+"%</span>":"")
       +" · 得到 "+sess.stars+" 顆星 "+starHtml()+"</p>"
-      +'<p style="font-weight:900;position:relative">完成課程獎勵：大包飼料 +'+rw.food+" 份"
+      +'<p style="font-weight:900;position:relative">完成 10 分鐘訓練獎勵：飼料 +'+rw.food+" 份"
       +(rw.streakBonus?" · 連續 "+sum.streak+" 天獎勵飼料 +"+rw.streakBonus+" 份":"")
       +" · 經驗值 +"+rw.xp+"</p>";
     if(info.species){
