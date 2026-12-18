@@ -114,6 +114,13 @@ label.flabel{display:block;font-weight:900;margin:16px 0 8px}
 .pa-shadow{transform-box:fill-box;transform-origin:50% 50%;animation:pa-shadow 3.2s ease-in-out infinite}
 @keyframes pa-shadow{0%,100%{transform:scaleX(1);opacity:.16}50%{transform:scaleX(.8);opacity:.09}}
 .pa-arm-wave{transform-box:fill-box;transform-origin:50% 12%;animation:pa-wave 1.6s ease-in-out infinite}
+.pa-aura-rev{transform-box:fill-box;transform-origin:50% 50%;animation:pa-spin-rev 11s linear infinite}
+@keyframes pa-spin-rev{to{transform:rotate(-360deg)}}
+.pa-orbit{transform-box:view-box;transform-origin:100px 102px;animation:pa-spin 9s linear infinite}
+.pa-orbit-rev{transform-box:view-box;transform-origin:100px 102px;animation:pa-spin-rev 13s linear infinite}
+.pa-legend{filter:drop-shadow(0 0 7px rgba(255,217,61,.85))}
+.pa-halo-pulse{transform-box:fill-box;transform-origin:50% 50%;animation:pa-halo-pulse 2.2s ease-in-out infinite}
+@keyframes pa-halo-pulse{0%,100%{transform:scale(1);opacity:.75}50%{transform:scale(1.09);opacity:1}}
 @keyframes pa-wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-16deg)}}
 .pet-tap-btn{padding:0;border-radius:2rem;min-height:0}
 .pet-bubble{position:absolute;left:50%;top:-6px;transform:translate(-50%,-100%);background:#fff;color:#26324d;border:3px solid #26324d;border-radius:16px;padding:8px 14px;font-weight:900;font-size:15px;line-height:1.3;white-space:nowrap;box-shadow:0 4px 0 rgba(38,50,77,.25);z-index:3;pointer-events:none;animation:pop-in .3s cubic-bezier(.34,1.56,.64,1)}
@@ -137,7 +144,7 @@ label.flabel{display:block;font-weight:900;margin:16px 0 8px}
 .evo-card{position:relative;overflow:hidden;max-width:420px;width:100%;text-align:center;padding:30px 24px}
 .food-badge{display:inline-flex;align-items:center;gap:6px;font-weight:900;background:#fff3d6;color:#7a5200;border:2px solid #f2c14e;border-radius:999px;padding:4px 14px}
 @media(prefers-color-scheme:dark){.food-badge{background:#5c4a08;color:#ffe9a8;border-color:#a8842a}}
-@media(prefers-reduced-motion:reduce){.pet-eating,.pet-jump,.food-drop,.pet-heart,.evo-rays,.evo-transform,.pa-breathe,.pa-float,.pa-blink,.pa-tail,.pa-wing-l,.pa-wing-r,.pa-ear,.pa-flame,.pa-aura,.pa-glow,.pa-spark,.pa-arc,.pa-jet,.pa-cape,.pa-egg,.pa-shadow,.pa-arm-wave{animation:none}.xpbar>div{transition:none}}
+@media(prefers-reduced-motion:reduce){.pet-eating,.pet-jump,.food-drop,.pet-heart,.evo-rays,.evo-transform,.pa-breathe,.pa-float,.pa-blink,.pa-tail,.pa-wing-l,.pa-wing-r,.pa-ear,.pa-flame,.pa-aura,.pa-glow,.pa-spark,.pa-arc,.pa-jet,.pa-cape,.pa-egg,.pa-shadow,.pa-arm-wave,.pa-aura-rev,.pa-orbit,.pa-orbit-rev,.pa-halo-pulse{animation:none}.xpbar>div{transition:none}}
 .star-ic{display:inline-block;width:20px;height:20px;vertical-align:-3px}
 .star-ic svg{width:100%;height:100%}
 /* zhuyin: textbook layout, symbols vertical at right of each character,
@@ -2309,33 +2316,33 @@ function eyeSettingsHtml(){
 
 /* ---------- pets: 電子雞式養成 ---------- */
 var PET_SPECIES=[
- {id:"volt",name:"閃電小怪獸",desc:"進化後長出閃電尾巴與電光環，變成雷電王者",suggest:"閃閃",main:"#63E6BE",light:"#D8FFF2",dark:"#159A7C",belly:"#EFFFF8",accent:"#FFD93D"},
- {id:"princess",name:"公主貓",desc:"進化後戴大皇冠穿禮服，變成閃耀女王",suggest:"公主",main:"#FFB7D5",light:"#FFD9E9",dark:"#D94F8C",belly:"#FFF0F6",accent:"#FFD93D"},
- {id:"dragon",name:"噴火小龍",desc:"進化後翅膀變大會噴火，變成烈焰龍王",suggest:"火火",main:"#FF9E5E",light:"#FFC79B",dark:"#C24E1E",belly:"#FFE8C9",accent:"#FF5A3C"},
- {id:"turtle",name:"水藍小龜",desc:"進化後背甲變鎧甲噴水柱，變成深海守護者",suggest:"藍藍",main:"#5EC8E6",light:"#A5E3F5",dark:"#1F7FA8",belly:"#DFF7FF",accent:"#2E9E7B"},
- {id:"frog",name:"草綠小蛙",desc:"進化後戴花冠披藤蔓，變成森林之王",suggest:"呱呱",main:"#7ED957",light:"#B8F09A",dark:"#2F8F3E",belly:"#EAFBD8",accent:"#FF8FAB"},
- {id:"bunny",name:"星星兔",desc:"進化後長出星光翅膀，變成銀河守護者",suggest:"星星",main:"#C9B8FF",light:"#E4DEFF",dark:"#7A5CD6",belly:"#F3EFFF",accent:"#FFD93D"},
- {id:"tiger",name:"威風小虎",desc:"進化後長出條紋獠牙，變成火焰虎王",suggest:"虎虎",main:"#FF9A2E",light:"#FFC46B",dark:"#D9620B",belly:"#FFF3E0",accent:"#FFC93D"}
+ {id:"volt",name:"閃電小怪獸",desc:"進化後長出閃電尾巴與電光環，一路進化成傳說的萬雷天尊",suggest:"閃閃",main:"#63E6BE",light:"#D8FFF2",dark:"#159A7C",belly:"#EFFFF8",accent:"#FFD93D"},
+ {id:"princess",name:"公主貓",desc:"進化後戴大皇冠穿禮服，一路進化成傳說的彩虹女神",suggest:"公主",main:"#FFB7D5",light:"#FFD9E9",dark:"#D94F8C",belly:"#FFF0F6",accent:"#FFD93D"},
+ {id:"dragon",name:"噴火小龍",desc:"進化後翅膀變大會噴火，一路進化成傳說的太陽神龍",suggest:"火火",main:"#FF9E5E",light:"#FFC79B",dark:"#C24E1E",belly:"#FFE8C9",accent:"#FF5A3C"},
+ {id:"turtle",name:"水藍小龜",desc:"進化後背甲變鎧甲噴水柱，一路進化成傳說的深海神龜",suggest:"藍藍",main:"#5EC8E6",light:"#A5E3F5",dark:"#1F7FA8",belly:"#DFF7FF",accent:"#2E9E7B"},
+ {id:"frog",name:"草綠小蛙",desc:"進化後戴花冠披藤蔓，一路進化成傳說的森林守護神",suggest:"呱呱",main:"#7ED957",light:"#B8F09A",dark:"#2F8F3E",belly:"#EAFBD8",accent:"#FF8FAB"},
+ {id:"bunny",name:"星星兔",desc:"進化後長出星光翅膀，一路進化成傳說的宇宙守護者",suggest:"星星",main:"#C9B8FF",light:"#E4DEFF",dark:"#7A5CD6",belly:"#F3EFFF",accent:"#FFD93D"},
+ {id:"tiger",name:"威風小虎",desc:"進化後長出條紋獠牙，一路進化成傳說的百獸至尊",suggest:"虎虎",main:"#FF9A2E",light:"#FFC46B",dark:"#D9620B",belly:"#FFF3E0",accent:"#FFC93D"}
 ];
 var PET_BY_ID={};PET_SPECIES.forEach(function(s){PET_BY_ID[s.id]=s;});
-var PET_STAGE_LABEL=["蛋寶寶","幼年期","成長期","進階型態"];
+var PET_STAGE_LABEL=["蛋寶寶","幼年期","成長期","進階型態","威風型態","傳說型態"];
 var PET_FORM={
- volt:["閃電蛋","小閃電","閃電戰士","雷電王者"],
- princess:["公主蛋","小公主貓","皇冠公主","閃耀女王"],
- dragon:["火焰蛋","小火龍","火焰飛龍","烈焰龍王"],
- turtle:["水藍蛋","小水龜","鎧甲水龜","深海守護者"],
- frog:["草綠蛋","小蛙寶","花冠蛙王子","森林之王"],
- bunny:["星星蛋","星星小兔","星光兔","銀河守護者"],
- tiger:["虎紋蛋","小虎寶","條紋猛虎","火焰虎王"]
+ volt:["閃電蛋","小閃電","閃電戰士","雷電王者","雷霆戰神","萬雷天尊"],
+ princess:["公主蛋","小公主貓","皇冠公主","閃耀女王","星光女皇","彩虹女神"],
+ dragon:["火焰蛋","小火龍","火焰飛龍","烈焰龍王","熾焰龍皇","太陽神龍"],
+ turtle:["水藍蛋","小水龜","鎧甲水龜","深海守護者","海洋霸主","深海神龜"],
+ frog:["草綠蛋","小蛙寶","花冠蛙王子","森林之王","叢林霸王","森林守護神"],
+ bunny:["星星蛋","星星小兔","星光兔","銀河守護者","星河戰兔","宇宙守護者"],
+ tiger:["虎紋蛋","小虎寶","條紋猛虎","火焰虎王","烈焰虎皇","百獸至尊"]
 };
 var PET_EVO_DESC={
- volt:["","孵化啦！圓圓臉頰上有小閃電，揮手跟你打招呼。","長出尖耳朵和閃電尾巴，披上小披巾，姿勢變帥了！","雷電王者降臨！巨大閃電尾巴、電光環和披風全開，眼神超銳利！"],
- princess:["","孵化啦！戴著蝴蝶結的小公主貓，優雅又可愛。","戴上皇冠、穿上禮服、拿起愛心魔法棒，變成真正的公主！","閃耀女王登場！大皇冠鑲滿寶石，華麗禮服加披風，魔法全開！"],
- dragon:["","孵化啦！小小的翅膀拍呀拍，開心會冒小火苗。","翅膀變大、長出尾巴，已經會噴火了，超勇敢！","烈焰龍王降臨！巨大翅膀展開、披上鎧甲，火焰噴得又遠又猛！"],
- turtle:["","孵化啦！背著小殼慢慢爬，頭上頂著小水滴。","背甲變大、戴上頭巾，水滴變成閃亮寶石！","深海守護者登場！鎧甲背甲長出尖刺，兩旁噴起水柱，超威風！"],
- frog:["","孵化啦！頭上頂著小葉子，蹦蹦跳跳好開心。","頭上開出花苞、圍上藤蔓圍巾，變成花冠蛙王子！","森林之王降臨！滿頭花冠、藤蔓披風，站在荷葉上超有氣勢！"],
- bunny:["","孵化啦！一隻耳朵垂下來，頭上別著小星星。","耳朵變長、耳尖有星星，拿起星星魔法棒！","銀河守護者登場！星光翅膀展開、頭上有光環，閃閃發亮！"],
- tiger:["","孵化啦！圓滾滾的小虎寶，額頭有小小的「王」字紋，尾巴搖呀搖。","條紋變深、長出小獠牙，圍上紅領巾，吼聲變得超有精神！","火焰虎王降臨！火焰鬃毛燃燒、額頭「王」字發光，披風加光環，威風凜凜！"]
+ volt:["","孵化啦！圓圓臉頰上有小閃電，揮手跟你打招呼。","長出尖耳朵和閃電尾巴，披上小披巾，姿勢變帥了！","雷電王者降臨！巨大閃電尾巴、電光環和披風全開，眼神超銳利！","雷霆戰神登場！雙層電光環環繞、閃電在身邊劈啪作響，威風到不行！","萬雷天尊降臨！金色光環加身、雷電寶珠繞著牠飛，傳說中的最強型態！"],
+ princess:["","孵化啦！戴著蝴蝶結的小公主貓，優雅又可愛。","戴上皇冠、穿上禮服、拿起愛心魔法棒，變成真正的公主！","閃耀女王登場！大皇冠鑲滿寶石，華麗禮服加披風，魔法全開！","星光女皇登場！皇冠更高更閃，星光寶珠繞著牠轉，氣勢完全不一樣！","彩虹女神降臨！金色光環加彩虹寶珠，傳說中的最閃耀型態！"],
+ dragon:["","孵化啦！小小的翅膀拍呀拍，開心會冒小火苗。","翅膀變大、長出尾巴，已經會噴火了，超勇敢！","烈焰龍王降臨！巨大翅膀展開、披上鎧甲，火焰噴得又遠又猛！","熾焰龍皇登場！火焰寶珠繞身、雙層光環燃燒，吼聲震天！","太陽神龍降臨！金色光環如太陽升起，傳說中的最強型態！"],
+ turtle:["","孵化啦！背著小殼慢慢爬，頭上頂著小水滴。","背甲變大、戴上頭巾，水滴變成閃亮寶石！","深海守護者登場！鎧甲背甲長出尖刺，兩旁噴起水柱，超威風！","海洋霸主登場！背甲尖刺更多更亮，水之寶珠繞著牠飛！","深海神龜降臨！金色光環加身、站在浪花之上，傳說中的最強型態！"],
+ frog:["","孵化啦！頭上頂著小葉子，蹦蹦跳跳好開心。","頭上開出花苞、圍上藤蔓圍巾，變成花冠蛙王子！","森林之王降臨！滿頭花冠、藤蔓披風，站在荷葉上超有氣勢！","叢林霸王登場！花冠更盛大，森林寶珠繞著牠轉，威風凜凜！","森林守護神降臨！金色光環加身、百花齊開，傳說中的最強型態！"],
+ bunny:["","孵化啦！一隻耳朵垂下來，頭上別著小星星。","耳朵變長、耳尖有星星，拿起星星魔法棒！","銀河守護者登場！星光翅膀展開、頭上有光環，閃閃發亮！","星河戰兔登場！雙層光環加星光寶珠，耳朵豎得超有精神！","宇宙守護者降臨！金色光環與滿天星辰相伴，傳說中的最強型態！"],
+ tiger:["","孵化啦！圓滾滾的小虎寶，額頭有小小的「王」字紋，尾巴搖呀搖。","條紋變深、長出小獠牙，圍上紅領巾，吼聲變得超有精神！","火焰虎王降臨！火焰鬃毛燃燒、額頭「王」字發光，披風加光環，威風凜凜！","烈焰虎皇登場！鬃毛更大更旺，火焰寶珠繞身，吼聲讓森林都安靜！","百獸至尊降臨！金色光環加身、鬃毛如太陽，傳說中的最強型態！"]
 };
 var PET_TAP_PHRASES={
  volt:[["Bzzt! I am full of energy!","嗶哩嗶哩，我充滿電了！"],["Let's go, go, go!","一起衝衝衝！"],["You are super fast!","你學得超快！"]],
@@ -2348,20 +2355,38 @@ var PET_TAP_PHRASES={
 };
 var petTap=null;
 function petFormName(info){return info.species?PET_FORM[info.species.id][info.stage]:"";}
-var PET_XP_THRESHOLDS=[0,30,80,150,240,360,520,720,960,1250,1600,2000];
+/* XP per level grows multiplicatively. Levels 1-12 keep the original
+   thresholds exactly (Lv.12 = 2000 XP) so existing pets keep their level
+   and stage; from Lv.12 on, each level needs about 1.35x the previous
+   level's XP. Evolution gates: Lv.2/4/7/11/15, so the XP (and food:
+   1 food = 10 XP) needed for each evolution roughly triples each time:
+   30 -> 120 -> 370 -> 1080 -> 2660 XP (3 -> 12 -> 37 -> 108 -> 266 food).
+   Stage is derived from XP only, never stored, so old export codes and
+   cloud records stay compatible. */
 var petAnim={},evoNotice=null,petChooseState=null;
-function petLevelFromXp(xp){
-  var lv=1;
-  for(var i=0;i<PET_XP_THRESHOLDS.length;i++){if(xp>=PET_XP_THRESHOLDS[i])lv=i+1;}
-  if(xp>=PET_XP_THRESHOLDS[PET_XP_THRESHOLDS.length-1])
-    lv=PET_XP_THRESHOLDS.length+Math.floor((xp-PET_XP_THRESHOLDS[PET_XP_THRESHOLDS.length-1])/450);
-  return lv;
+var PET_XP_BASE=[30,50,70,90,120,160,200,240,290,350,400];
+var PET_STAGE_LEVEL=[1,2,4,7,11,15];
+function petXpStep(lv){
+  if(lv<=PET_XP_BASE.length)return PET_XP_BASE[lv-1];
+  var step=PET_XP_BASE[PET_XP_BASE.length-1];
+  for(var i=PET_XP_BASE.length;i<lv;i++)step=Math.round(step*1.35/10)*10;
+  return step;
 }
 function petXpForLevel(lv){
-  if(lv<=PET_XP_THRESHOLDS.length)return PET_XP_THRESHOLDS[lv-1];
-  return PET_XP_THRESHOLDS[PET_XP_THRESHOLDS.length-1]+(lv-PET_XP_THRESHOLDS.length)*450;
+  var total=0;
+  for(var i=1;i<lv;i++)total+=petXpStep(i);
+  return total;
 }
-function petStageFromLevel(lv){return lv>=7?3:lv>=4?2:lv>=2?1:0;}
+function petLevelFromXp(xp){
+  var lv=1,total=0;
+  while(xp>=total+petXpStep(lv)){total+=petXpStep(lv);lv++;}
+  return lv;
+}
+function petStageFromLevel(lv){
+  var stage=0;
+  for(var i=0;i<PET_STAGE_LEVEL.length;i++){if(lv>=PET_STAGE_LEVEL[i])stage=i;}
+  return stage;
+}
 function petOf(pid){
   if(!store.pets)store.pets={};
   if(!store.pets[pid])store.pets[pid]={species:null,name:"",xp:0,food:0,createdDate:todayKey(),lastFedDate:null,lastStreakDate:null};
@@ -2383,8 +2408,11 @@ function petInfo(p){
   var pet=(store.pets&&store.pets[p.id])||{species:null,name:"",xp:0,food:0};
   var level=petLevelFromXp(pet.xp||0),stage=petStageFromLevel(level);
   var cur=petXpForLevel(level),next=petXpForLevel(level+1);
+  var xpToEvo=stage<PET_STAGE_LEVEL.length-1
+    ?Math.max(0,petXpForLevel(PET_STAGE_LEVEL[stage+1])-(pet.xp||0)):null;
   return {pet:pet,species:pet.species?PET_BY_ID[pet.species]:null,level:level,stage:stage,
     xpIn:(pet.xp||0)-cur,xpNeed:next-cur,pct:Math.min(100,Math.round(((pet.xp||0)-cur)/(next-cur)*100)),
+    xpToEvo:xpToEvo,foodToEvo:xpToEvo==null?null:Math.ceil(xpToEvo/10),
     mood:(pet.species&&isBedtimeNow())?{id:"sleepy",label:"睡覺中"}:petMood(p,pet)};
 }
 function awardFood(pid,n){
@@ -2396,7 +2424,7 @@ function gainXp(pid,n){
   var beforeLv=petLevelFromXp(pet.xp||0),beforeStage=petStageFromLevel(beforeLv);
   pet.xp=(pet.xp||0)+n;
   var afterLv=petLevelFromXp(pet.xp),afterStage=petStageFromLevel(afterLv);
-  if(pet.species&&afterStage>beforeStage)evoNotice={pid:pid,stage:afterStage,level:afterLv};
+  if(pet.species&&afterStage>beforeStage)evoNotice={pid:pid,stage:afterStage,fromStage:beforeStage,level:afterLv};
   saveStore();
   return {levelUp:afterLv>beforeLv,evolved:afterStage>beforeStage,level:afterLv,stage:afterStage};
 }
@@ -2707,7 +2735,7 @@ function examBannerHtml(p){
   return '<div class="eye-banner day" role="status"><p style="font-size:19px;font-weight:900;margin:0">📝 考試單字複習中</p>'
     +'<p style="font-weight:800;margin:6px 0 0">8 個單字裡，已經有 '+examMasteredCount(p)+' 個連續答對 3 次以上。答對越多次，出現間隔越久；答錯會隔天再出現，聽英文拼出來。</p></div>';
 }
-/* original Q-style pet artwork: 7 species x 4 dramatically different forms,
+/* original Q-style pet artwork: 7 species x 6 dramatically different forms,
    hand-drawn SVG with CSS idle/feed/tap/evolution animation (transform+opacity only) */
 var PET_UID=0;
 var PET_EXTRA={
@@ -2737,17 +2765,22 @@ function petHeartPath(cx,cy,s,fill){
   return '<path transform="translate('+cx+" "+cy+") scale("+s+')" d="M0 10 C-14 -2 -18 -8 -13 -15 C-8 -21 0 -18 0 -10 C0 -18 8 -21 13 -15 C18 -8 14 -2 0 10 Z" fill="'+fill+'"/>';
 }
 function petCrown(cx,cy,w,stage,ink){
-  var hgt=stage===3?34:24,hw=w/2;
+  var hgt=stage>=5?44:stage>=4?39:stage>=3?34:24,hw=w/2;
   var d="M"+(cx-hw)+" "+(cy+hgt*0.55)+" L"+(cx-hw-3)+" "+(cy-hgt*0.45)+" L"+(cx-hw*0.42)+" "+(cy+hgt*0.05)+" L"+cx+" "+(cy-hgt*0.75)+" L"+(cx+hw*0.42)+" "+(cy+hgt*0.05)+" L"+(cx+hw+3)+" "+(cy-hgt*0.45)+" L"+(cx+hw)+" "+(cy+hgt*0.55)+" Z";
   var g='<path d="'+d+'" fill="#FFD93D" stroke="'+ink+'" stroke-width="4" stroke-linejoin="round"/>';
-  g+='<circle cx="'+cx+'" cy="'+(cy+hgt*0.28)+'" r="'+(stage===3?6:4.5)+'" fill="#FF5A8A" stroke="'+ink+'" stroke-width="2.5"/>';
-  if(stage===3){
+  g+='<circle cx="'+cx+'" cy="'+(cy+hgt*0.28)+'" r="'+(stage>=3?6:4.5)+'" fill="#FF5A8A" stroke="'+ink+'" stroke-width="2.5"/>';
+  if(stage>=3){
     g+='<circle cx="'+(cx-hw*0.62)+'" cy="'+(cy+hgt*0.3)+'" r="4.5" fill="#4ECDC4" stroke="'+ink+'" stroke-width="2.5"/>';
     g+='<circle cx="'+(cx+hw*0.62)+'" cy="'+(cy+hgt*0.3)+'" r="4.5" fill="#7C5CFC" stroke="'+ink+'" stroke-width="2.5"/>';
     g+='<circle cx="'+(cx-hw-3)+'" cy="'+(cy-hgt*0.5)+'" r="4" fill="#FFD93D" stroke="'+ink+'" stroke-width="2.5"/>';
     g+='<circle cx="'+(cx+hw+3)+'" cy="'+(cy-hgt*0.5)+'" r="4" fill="#FFD93D" stroke="'+ink+'" stroke-width="2.5"/>';
     g+=petSpark(cx,cy-hgt*0.95,9,"#FFE873",0.2);
   }
+  if(stage>=4){
+    g+='<circle cx="'+cx+'" cy="'+(cy-hgt*0.78)+'" r="5" fill="#FF5A8A" stroke="'+ink+'" stroke-width="2.5"/>';
+    g+=petSpark(cx-hw-8,cy-hgt*0.7,8,"#FFE873",0.5)+petSpark(cx+hw+8,cy-hgt*0.7,8,"#FFE873",1.1);
+  }
+  if(stage>=5)g+='<circle class="pa-glow" cx="'+cx+'" cy="'+(cy-hgt*1.12)+'" r="7" fill="#FFE873" stroke="'+ink+'" stroke-width="2.5"/>';
   return g;
 }
 function petEyes(sp,stage,mood,cx,cy,gap){
@@ -2770,9 +2803,9 @@ function petEyes(sp,stage,mood,cx,cy,gap){
     return g;
   }
   /* stage 2 determined, stage 3 sharp heroic eyes with coloured iris */
-  var bw=stage===3?5.5:4.5,tilt=stage===3?7:4;
+  var bw=stage>=3?5.5:4.5,tilt=stage>=3?7:4;
   g+='<path d="M'+(lx-10)+" "+(cy-13-tilt*0.4)+" L"+(lx+9)+" "+(cy-13+tilt*0.6)+" M"+(rx+10)+" "+(cy-13-tilt*0.4)+" L"+(rx-9)+" "+(cy-13+tilt*0.6)+'" stroke="'+ink+'" stroke-width="'+bw+'" stroke-linecap="round"/>';
-  var er=stage===3?8:7.2;
+  var er=stage>=5?8.6:stage>=3?8:7.2;
   g+='<g class="pa-blink">'
     +'<ellipse cx="'+lx+'" cy="'+cy+'" rx="'+(er*0.82)+'" ry="'+er+'" fill="#fff"/>'
     +'<ellipse cx="'+rx+'" cy="'+cy+'" rx="'+(er*0.82)+'" ry="'+er+'" fill="#fff"/>'
@@ -2790,7 +2823,7 @@ function petMouth(sp,stage,mood,cx,cy){
   if(mood==="sleepy")return '<circle cx="'+cx+'" cy="'+cy+'" r="5" fill="none" stroke="'+ink+'" stroke-width="4"/>';
   if(mood==="hungry")return '<path d="M'+(cx-11)+" "+cy+" Q"+(cx-5)+" "+(cy-6)+" "+cx+" "+cy+" Q"+(cx+5)+" "+(cy+6)+" "+(cx+11)+" "+cy+'" fill="none" stroke="'+ink+'" stroke-width="4" stroke-linecap="round"/>';
   if(sp.id==="frog"){
-    var w=stage===1?24:stage===3?32:28;
+    var w=stage===1?24:stage>=3?32:28;
     return '<path d="M'+(cx-w)+" "+(cy-4)+" Q"+cx+" "+(cy+w*0.85)+" "+(cx+w)+" "+(cy-4)+" Q"+cx+" "+(cy+8)+" "+(cx-w)+" "+(cy-4)+' Z" fill="#7C3F2C" stroke="'+ink+'" stroke-width="3.5" stroke-linejoin="round"/>'
       +'<ellipse cx="'+cx+'" cy="'+(cy+w*0.42)+'" rx="'+(w*0.42)+'" ry="'+(w*0.2)+'" fill="#FF8FAB"/>';
   }
@@ -2867,10 +2900,18 @@ function petEgg(sp,ink,uid){
 }
 function petBehind(sp,stage,ink,uid){
   var h="",ex=PET_EXTRA[sp.id];
-  if(stage===3){
+  if(stage>=3){
     h+='<circle class="pa-glow" cx="100" cy="102" r="86" fill="url(#pw'+uid+')"/>';
     h+='<circle class="pa-aura" cx="100" cy="102" r="93" fill="none" stroke="'+sp.accent+'" stroke-width="5" stroke-dasharray="3 15" stroke-linecap="round" opacity=".9"/>';
     h+='<path class="pa-cape" d="M56 102 C26 128 20 166 32 194 L168 194 C180 166 174 128 144 102 C122 118 78 118 56 102 Z" fill="'+ex.cape+'" stroke="'+ink+'" stroke-width="5" stroke-linejoin="round"/>';
+    if(stage>=4){
+      h+='<circle class="pa-aura-rev" cx="100" cy="102" r="79" fill="none" stroke="'+ex.deep+'" stroke-width="4" stroke-dasharray="14 10" stroke-linecap="round" opacity=".75"/>';
+      h+='<path d="M40 186 Q100 200 160 186" fill="none" stroke="#FFD93D" stroke-width="5" stroke-linecap="round"/>';
+    }
+    if(stage>=5){
+      h+='<circle class="pa-glow" cx="100" cy="102" r="95" fill="url(#pw'+uid+')"/>';
+      h+='<circle class="pa-aura" cx="100" cy="102" r="97" fill="none" stroke="#FFD93D" stroke-width="6" stroke-dasharray="2 12" stroke-linecap="round"/>';
+    }
   }
   if(sp.id==="volt"){
     if(stage===1){
@@ -2897,7 +2938,7 @@ function petBehind(sp,stage,ink,uid){
     h+='<path d="M64 40 L59 '+(earTop+10)+' L80 34 Z" fill="#FF8FAB"/><path d="M136 40 L141 '+(earTop+10)+' L120 34 Z" fill="#FF8FAB"/>';
     if(stage===1)h+='<path d="M138 156 C160 152 166 134 156 124" fill="none" stroke="'+sp.dark+'" stroke-width="11" stroke-linecap="round"/>';
     if(stage===2)h+='<g class="pa-tail"><path d="M140 158 C176 154 186 120 168 100" fill="none" stroke="'+sp.dark+'" stroke-width="14" stroke-linecap="round"/><path d="M168 100 L186 88 L184 110 Z M168 100 L150 90 L154 112 Z" fill="#FF5A8A" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round"/></g>';
-    if(stage===3)h+='<g class="pa-tail"><path d="M146 166 C188 160 196 116 172 92" fill="none" stroke="'+sp.main+'" stroke-width="22" stroke-linecap="round"/><path d="M146 166 C188 160 196 116 172 92" fill="none" stroke="'+ink+'" stroke-width="22" stroke-linecap="round" opacity="0"/><path d="M182 128 l10 4 M186 108 l10 2" stroke="'+sp.dark+'" stroke-width="6" stroke-linecap="round"/><path d="M172 92 L194 78 L192 104 Z M172 92 L150 80 L156 106 Z" fill="#FF5A8A" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round"/><circle cx="172" cy="92" r="6" fill="#FFD93D" stroke="'+ink+'" stroke-width="3"/></g>';
+    if(stage>=3)h+='<g class="pa-tail"><path d="M146 166 C188 160 196 116 172 92" fill="none" stroke="'+sp.main+'" stroke-width="22" stroke-linecap="round"/><path d="M146 166 C188 160 196 116 172 92" fill="none" stroke="'+ink+'" stroke-width="22" stroke-linecap="round" opacity="0"/><path d="M182 128 l10 4 M186 108 l10 2" stroke="'+sp.dark+'" stroke-width="6" stroke-linecap="round"/><path d="M172 92 L194 78 L192 104 Z M172 92 L150 80 L156 106 Z" fill="#FF5A8A" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round"/><circle cx="172" cy="92" r="6" fill="#FFD93D" stroke="'+ink+'" stroke-width="3"/></g>';
   }else if(sp.id==="dragon"){
     if(stage===1){
       h+='<path class="pa-wing-l" d="M62 130 C38 118 28 100 34 84 C46 98 56 104 66 108 Z" fill="#FFD93D" stroke="'+ink+'" stroke-width="4.5" stroke-linejoin="round"/>';
@@ -2920,9 +2961,10 @@ function petBehind(sp,stage,ink,uid){
     }
   }else if(sp.id==="turtle"){
     var sr=stage===1?46:stage===2?56:64,scy=stage===1?142:138;
-    if(stage===3){
-      for(var i=0;i<7;i++){
-        var ang=Math.PI*(0.08+i*0.14),sx=100+sr*Math.cos(ang),sy=scy-sr*Math.sin(ang)*0.92;
+    if(stage>=3){
+      var spikeN=stage>=5?11:stage>=4?9:7;
+      for(var i=0;i<spikeN;i++){
+        var ang=Math.PI*(0.06+i*(0.88/(spikeN-1))),sx=100+sr*Math.cos(ang),sy=scy-sr*Math.sin(ang)*0.92;
         h+='<path d="M'+(sx-9)+" "+(sy+8)+" L"+sx+" "+(sy-14)+" L"+(sx+9)+" "+(sy+8)+' Z" fill="#FFD93D" stroke="'+ink+'" stroke-width="3.5" stroke-linejoin="round"/>';
       }
     }
@@ -2931,13 +2973,13 @@ function petBehind(sp,stage,ink,uid){
     h+='<circle cx="'+(100+sr*0.55)+'" cy="'+(scy-sr*0.35)+'" r="'+(sr*0.24)+'" fill="rgba(255,255,255,.35)"/>';
     h+='<circle cx="100" cy="'+(scy+sr*0.42)+'" r="'+(sr*0.27)+'" fill="rgba(255,255,255,.35)"/>';
     if(stage>=2)h+='<path d="M'+(100-sr*0.8)+" "+(scy-sr*0.1)+" Q100 "+(scy+sr*0.25)+" "+(100+sr*0.8)+" "+(scy-sr*0.1)+'" fill="none" stroke="'+ex.deep+'" stroke-width="4" stroke-linecap="round" opacity=".55"/>';
-    if(stage===3){
+    if(stage>=3){
       h+='<path class="pa-jet" d="M22 150 C10 120 14 92 30 70" fill="none" stroke="#3FA9D9" stroke-width="7" stroke-linecap="round"/>';
       h+='<path class="pa-jet" style="animation-delay:.35s" d="M178 150 C190 120 186 92 170 70" fill="none" stroke="#3FA9D9" stroke-width="7" stroke-linecap="round"/>';
       h+='<circle cx="30" cy="64" r="6" fill="#A5E3F5" stroke="'+ink+'" stroke-width="3"/><circle cx="170" cy="64" r="6" fill="#A5E3F5" stroke="'+ink+'" stroke-width="3"/>';
     }
   }else if(sp.id==="frog"){
-    if(stage===3){
+    if(stage>=3){
       h+='<path d="M44 150 C24 138 18 116 28 100 M156 150 C176 138 182 116 172 100" fill="none" stroke="'+sp.dark+'" stroke-width="7" stroke-linecap="round"/>';
       h+='<circle cx="28" cy="96" r="8" fill="#FF8FAB" stroke="'+ink+'" stroke-width="3.5"/><circle cx="172" cy="96" r="8" fill="#FF8FAB" stroke="'+ink+'" stroke-width="3.5"/>';
       h+='<ellipse cx="100" cy="190" rx="72" ry="12" fill="#3FA34D" stroke="'+ink+'" stroke-width="4"/>';
@@ -2950,13 +2992,13 @@ function petBehind(sp,stage,ink,uid){
     var tipX=stage===1?168:178,tipY=stage===1?116:106;
     h+='<g class="pa-tail"><path d="'+tailD+'" fill="none" stroke="'+sp.main+'" stroke-width="'+tw+'" stroke-linecap="round"/>';
     h+='<path d="'+(stage===1?"M158 152 l6 8 M168 138 l8 5":stage===2?"M166 154 l7 9 M180 134 l9 5":"M172 158 l8 10 M188 132 l10 5")+'" stroke="'+ex.deep+'" stroke-width="5" stroke-linecap="round"/>';
-    if(stage===3)h+='<path class="pa-flame" transform="translate(186 108)" d="M0 6 C-10 -6 -6 -20 2 -30 C4 -18 12 -14 12 -4 C12 5 5 10 0 6 Z" fill="#FF8A3C" stroke="'+ink+'" stroke-width="3.5" stroke-linejoin="round"/><path transform="translate(186 108)" d="M2 2 C-3 -5 -1 -13 3 -18 C5 -11 8 -8 7 -3 C6 2 4 4 2 2 Z" fill="#FFD93D"/>';
+    if(stage>=3)h+='<path class="pa-flame" transform="translate(186 108)" d="M0 6 C-10 -6 -6 -20 2 -30 C4 -18 12 -14 12 -4 C12 5 5 10 0 6 Z" fill="#FF8A3C" stroke="'+ink+'" stroke-width="3.5" stroke-linejoin="round"/><path transform="translate(186 108)" d="M2 2 C-3 -5 -1 -13 3 -18 C5 -11 8 -8 7 -3 C6 2 4 4 2 2 Z" fill="#FFD93D"/>';
     else h+='<circle cx="'+tipX+'" cy="'+tipY+'" r="'+(tw*0.52)+'" fill="'+ex.deep+'"/>';
     h+="</g>";
-    if(stage===3){
+    if(stage>=3){
       var mane="",mane2="";
       for(var mi=0;mi<32;mi++){
-        var ma=mi/32*Math.PI*2,mr=mi%2?50:67,mr2=mi%2?43:57;
+        var ma=mi/32*Math.PI*2,maneK=stage>=5?1.16:stage>=4?1.08:1,mr=(mi%2?50:67)*maneK,mr2=(mi%2?43:57)*maneK;
         mane+=(mi?"L":"M")+(100+mr*Math.cos(ma)).toFixed(1)+" "+(64+mr*0.96*Math.sin(ma)).toFixed(1);
         mane2+=(mi?"L":"M")+(100+mr2*Math.cos(ma+0.1)).toFixed(1)+" "+(64+mr2*0.96*Math.sin(ma+0.1)).toFixed(1);
       }
@@ -3026,37 +3068,37 @@ function petBody(sp,stage,ink,uid){
   if(sp.id==="princess"&&stage===2)
     h+='<path d="M66 138 C56 160 52 172 50 180 C76 190 124 190 150 180 C148 172 144 160 134 138 C118 148 82 148 66 138 Z" fill="'+sp.dark+'" stroke="'+ink+'" stroke-width="4.5" stroke-linejoin="round"/>'
       +'<path d="M58 176 Q70 166 82 176 Q94 166 106 176 Q118 166 130 176 Q140 168 148 176" fill="none" stroke="#FFD9E9" stroke-width="5" stroke-linecap="round"/>';
-  if(sp.id==="princess"&&stage===3)
+  if(sp.id==="princess"&&stage>=3)
     h+='<path d="M60 130 C44 156 36 174 34 188 C72 198 128 198 166 188 C164 174 156 156 140 130 C118 144 82 144 60 130 Z" fill="'+sp.dark+'" stroke="'+ink+'" stroke-width="5" stroke-linejoin="round"/>'
       +'<path d="M48 182 Q62 170 76 182 Q90 170 104 182 Q118 170 132 182 Q146 172 158 182" fill="none" stroke="#FFD93D" stroke-width="5" stroke-linecap="round"/>'
       +petSpark(70,156,8,"#FFE873",0.3)+petSpark(130,150,7,"#FFE873",1.1);
   if(stage>=2){
-    var ey=stage===3?132:126,es=stage===3?1:0.72;
+    var ey=stage>=3?132:126,es=stage>=5?1.2:stage>=4?1.1:stage>=3?1:0.72;
     h+='<circle class="pa-glow" cx="100" cy="'+ey+'" r="'+(19*es)+'" fill="'+sp.accent+'" opacity=".5"/>';
     if(sp.id==="volt")h+=petBoltPath(100,ey,es,sp.accent,ink);
     else if(sp.id==="princess")h+=petHeartPath(100,ey+4,es*1.05,"#FF5A8A");
     else if(sp.id==="dragon")h+='<circle cx="100" cy="'+ey+'" r="'+(11*es)+'" fill="#FF5A3C" stroke="'+ink+'" stroke-width="3.5"/><circle cx="96" cy="'+(ey-4)+'" r="'+(3.5*es)+'" fill="#FFD93D"/>';
     else if(sp.id==="turtle")h+='<path transform="translate(100 '+ey+') scale('+es+')" d="M0 -16 C0 -16 -12 2 -12 8 C-12 16 -6 20 0 20 C6 20 12 16 12 8 C12 2 0 -16 0 -16 Z" fill="#3FA9D9" stroke="'+ink+'" stroke-width="4"/>';
     else if(sp.id==="frog")h+='<path transform="translate(100 '+ey+') scale('+es+')" d="M2 16 C-16 10 -20 -8 -12 -18 C6 -18 18 -4 15 10 C13 17 8 18 2 16 Z" fill="#3FA34D" stroke="'+ink+'" stroke-width="4"/>';
-    else if(sp.id==="tiger")h+='<path transform="translate(100 '+(ey+(stage===3?8:4))+') scale('+es+')" d="M-13 -13 H13 M-9 -1 H9 M-15 12 H15 M0 -13 V12" fill="none" stroke="'+ex.deep+'" stroke-width="6" stroke-linecap="round"/>';
+    else if(sp.id==="tiger")h+='<path transform="translate(100 '+(ey+(stage>=3?8:4))+') scale('+es+')" d="M-13 -13 H13 M-9 -1 H9 M-15 12 H15 M0 -13 V12" fill="none" stroke="'+ex.deep+'" stroke-width="6" stroke-linecap="round"/>';
     else h+='<polygon points="'+petStarPts(100,ey,15*es)+'" fill="'+sp.accent+'" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round"/>';
   }
   if(sp.id==="volt"&&stage===2)
     h+='<path d="M76 108 L124 108 L100 132 Z" fill="'+sp.accent+'" stroke="'+ink+'" stroke-width="4" stroke-linejoin="round"/>';
   if(sp.id==="frog"&&stage===2)
     h+='<path d="M72 110 Q100 124 128 110 L124 122 Q100 134 76 122 Z" fill="'+sp.dark+'" stroke="'+ink+'" stroke-width="3.5" stroke-linejoin="round"/>';
-  if(sp.id==="dragon"&&stage===3)
+  if(sp.id==="dragon"&&stage>=3)
     h+='<path d="M64 112 Q100 96 136 112 L130 132 Q100 120 70 132 Z" fill="#C9D4E8" stroke="'+ink+'" stroke-width="4" stroke-linejoin="round"/>';
-  if(sp.id==="turtle"&&stage===3)
+  if(sp.id==="turtle"&&stage>=3)
     h+='<path d="M66 110 Q100 96 134 110 L128 128 Q100 116 72 128 Z" fill="#FFD93D" stroke="'+ink+'" stroke-width="4" stroke-linejoin="round"/>';
   if(sp.id==="tiger"){
     var stripes=stage===1?"M66 138 q8 4 14 2 M64 154 q8 4 14 2 M134 138 q-8 4 -14 2 M136 154 q-8 4 -14 2"
       :stage===2?"M68 128 q9 5 16 2 M66 148 q9 5 16 2 M132 128 q-9 5 -16 2 M134 148 q-9 5 -16 2"
       :"M58 124 q10 6 18 2 M55 146 q10 6 18 2 M60 166 q9 5 16 2 M142 124 q-10 6 -18 2 M145 146 q-10 6 -18 2 M140 166 q-9 5 -16 2";
-    h+='<path d="'+stripes+'" fill="none" stroke="'+ex.deep+'" stroke-width="'+(stage===3?5.5:4.5)+'" stroke-linecap="round"/>';
+    h+='<path d="'+stripes+'" fill="none" stroke="'+ex.deep+'" stroke-width="'+(stage>=3?5.5:4.5)+'" stroke-linecap="round"/>';
     if(stage===2)
       h+='<path d="M74 104 Q100 116 126 104 L123 114 Q100 124 77 114 Z" fill="#C1274D" stroke="'+ink+'" stroke-width="4" stroke-linejoin="round"/>';
-    if(stage===3){
+    if(stage>=3){
       h+='<path d="M68 104 Q100 118 132 104 L128 116 Q100 128 72 116 Z" fill="#FFD93D" stroke="'+ink+'" stroke-width="4" stroke-linejoin="round"/>';
       h+='<circle cx="100" cy="121" r="8" fill="#FFC93D" stroke="'+ink+'" stroke-width="3.5"/><path d="M94 124 Q100 128 106 124" fill="none" stroke="'+ex.deep+'" stroke-width="3" stroke-linecap="round"/><circle cx="100" cy="127" r="2" fill="'+ex.deep+'"/>';
     }
@@ -3075,7 +3117,7 @@ function petHead(sp,stage,mood,ink,uid){
       h+='<path d="M'+(100-sx-8)+" "+sy+" Q"+(100-sx)+" "+(sy+6)+" "+(100-sx+8)+" "+sy+" M"+(100+sx-8)+" "+sy+" Q"+(100+sx)+" "+(sy+6)+" "+(100+sx+8)+" "+sy+'" fill="none" stroke="'+ink+'" stroke-width="5" stroke-linecap="round"/>';
     else
       h+='<g class="pa-blink"><circle cx="'+(100-sx)+'" cy="'+sy+'" r="'+(stage===1?7.5:6.5)+'" fill="'+ink+'"/><circle cx="'+(100+sx)+'" cy="'+sy+'" r="'+(stage===1?7.5:6.5)+'" fill="'+ink+'"/><circle cx="'+(103-sx)+'" cy="'+(sy-2.5)+'" r="2.4" fill="#fff"/><circle cx="'+(103+sx)+'" cy="'+(sy-2.5)+'" r="2.4" fill="#fff"/></g>';
-    if(stage===3)h+='<path d="M'+(100-sx-10)+" "+(sy-15)+" L"+(100-sx+9)+" "+(sy-9)+" M"+(100+sx+10)+" "+(sy-15)+" L"+(100+sx-9)+" "+(sy-9)+'" stroke="'+ink+'" stroke-width="5" stroke-linecap="round"/>';
+    if(stage>=3)h+='<path d="M'+(100-sx-10)+" "+(sy-15)+" L"+(100-sx+9)+" "+(sy-9)+" M"+(100+sx+10)+" "+(sy-15)+" L"+(100+sx-9)+" "+(sy-9)+'" stroke="'+ink+'" stroke-width="5" stroke-linecap="round"/>';
     h+='<ellipse cx="'+(100-r-2)+'" cy="'+(cy+16)+'" rx="10" ry="7" fill="#FFB7D5" opacity=".9"/><ellipse cx="'+(100+r+2)+'" cy="'+(cy+16)+'" rx="10" ry="7" fill="#FFB7D5" opacity=".9"/>';
     h+=petMouth(sp,stage,mood,100,cy+12);
     if(stage===1)
@@ -3084,13 +3126,15 @@ function petHead(sp,stage,mood,ink,uid){
       h+='<path d="M100 44 C100 32 104 24 112 18" fill="none" stroke="'+sp.dark+'" stroke-width="5" stroke-linecap="round"/>'
         +'<path d="M112 4 C124 12 126 26 116 34 C104 36 96 26 100 14 C102 7 107 2 112 4 Z" fill="#FF8FAB" stroke="'+ink+'" stroke-width="4" stroke-linejoin="round"/>'
         +'<path d="M112 12 C116 18 116 26 112 31" fill="none" stroke="'+ink+'" stroke-width="3" stroke-linecap="round"/>';
-    if(stage===3){
-      var fx=[62,82,100,118,138],fc=["#FF8FAB","#FFD93D","#FF5A8A","#FFD93D","#FF8FAB"];
-      for(var i=0;i<5;i++){
-        var fy=34-Math.sin(i/4*Math.PI)*12;
+    if(stage>=3){
+      var fx=stage>=4?[48,66,83,100,117,134,152]:[62,82,100,118,138];
+      var fc=["#FF8FAB","#FFD93D","#FF5A8A","#FFD93D","#FF8FAB","#7C5CFC","#FF8FAB"];
+      var fr=stage>=5?9:stage>=4?8.2:7.5;
+      for(var i=0;i<fx.length;i++){
+        var fy=34-Math.sin(i/(fx.length-1)*Math.PI)*12;
         for(var p=0;p<5;p++){
           var a=p/5*Math.PI*2;
-          h+='<circle cx="'+(fx[i]+9*Math.cos(a)).toFixed(1)+'" cy="'+(fy+9*Math.sin(a)).toFixed(1)+'" r="7.5" fill="'+fc[i]+'" stroke="'+ink+'" stroke-width="2.5"/>';
+          h+='<circle cx="'+(fx[i]+fr*1.2*Math.cos(a)).toFixed(1)+'" cy="'+(fy+fr*1.2*Math.sin(a)).toFixed(1)+'" r="'+fr+'" fill="'+fc[i%fc.length]+'" stroke="'+ink+'" stroke-width="2.5"/>';
         }
         h+='<circle cx="'+fx[i]+'" cy="'+fy+'" r="5" fill="#FFF3B0" stroke="'+ink+'" stroke-width="2.5"/>';
       }
@@ -3103,9 +3147,9 @@ function petHead(sp,stage,mood,ink,uid){
     var cr=stage===1?11:stage===2?12:14;
     h+='<circle cx="'+(100-r+6)+'" cy="'+(cy+14)+'" r="'+cr+'" fill="#FFD93D" stroke="'+ink+'" stroke-width="3.5"/>';
     h+='<circle cx="'+(100+r-6)+'" cy="'+(cy+14)+'" r="'+cr+'" fill="#FFD93D" stroke="'+ink+'" stroke-width="3.5"/>';
-    if(stage===3)h+=petBoltPath(100-r+6,cy+14,0.42,ex.deep,ex.deep)+petBoltPath(100+r-6,cy+14,0.42,ex.deep,ex.deep);
+    if(stage>=3)h+=petBoltPath(100-r+6,cy+14,0.42,ex.deep,ex.deep)+petBoltPath(100+r-6,cy+14,0.42,ex.deep,ex.deep);
   }else{
-    var bo=stage===3?0.45:0.9;
+    var bo=stage>=3?0.45:0.9;
     h+='<ellipse cx="'+(100-r+12)+'" cy="'+(cy+16)+'" rx="10" ry="7" fill="#FFB7D5" opacity="'+bo+'"/>';
     h+='<ellipse cx="'+(100+r-12)+'" cy="'+(cy+16)+'" rx="10" ry="7" fill="#FFB7D5" opacity="'+bo+'"/>';
   }
@@ -3114,25 +3158,25 @@ function petHead(sp,stage,mood,ink,uid){
   if(sp.id==="volt"){
     if(stage===1)h+=petBoltPath(100,cy-r+2,0.8,sp.accent,ink);
     if(stage===2)h+=petBoltPath(100,cy-r-2,1.05,sp.accent,ink);
-    if(stage===3){
-      h+='<circle class="pa-glow" cx="100" cy="'+(cy-r-8)+'" r="30" fill="url(#pw'+uid+')"/>';
-      h+=petBoltPath(100,cy-r-6,1.45,sp.accent,ink);
+    if(stage>=3){
+      h+='<circle class="pa-glow" cx="100" cy="'+(cy-r-8)+'" r="'+(stage>=5?42:stage>=4?36:30)+'" fill="url(#pw'+uid+')"/>';
+      h+=petBoltPath(100,cy-r-6,stage>=5?2.05:stage>=4?1.75:1.45,sp.accent,ink);
     }
   }else if(sp.id==="princess"){
     h+='<path d="M'+(100-r+2)+" "+(cy+8)+" l-17 -4 M"+(100-r+4)+" "+(cy+18)+" l-15 4 M"+(100+r-2)+" "+(cy+8)+" l17 -4 M"+(100+r-4)+" "+(cy+18)+" l15 4"+'" stroke="'+ink+'" stroke-width="3" stroke-linecap="round"/>';
     if(stage===1)
       h+='<path d="M130 42 L152 30 L150 54 Z M130 42 L110 32 L114 56 Z" fill="#FF5A8A" stroke="'+ink+'" stroke-width="3.5" stroke-linejoin="round"/><circle cx="130" cy="43" r="6.5" fill="#FFD93D" stroke="'+ink+'" stroke-width="3"/>';
     if(stage===2)h+=petCrown(100,cy-r+8,46,2,ink);
-    if(stage===3){
-      h+=petCrown(100,cy-r+6,62,3,ink);
+    if(stage>=3){
+      h+=petCrown(100,cy-r+6,stage>=5?80:stage>=4?70:62,stage,ink);
       h+='<path d="M78 '+(cy+r-4)+' Q100 '+(cy+r+12)+' 122 '+(cy+r-4)+'" fill="none" stroke="#FFD93D" stroke-width="5" stroke-linecap="round"/>';
       h+='<circle cx="100" cy="'+(cy+r+8)+'" r="7" fill="#FF5A8A" stroke="'+ink+'" stroke-width="3"/>';
     }
   }else if(sp.id==="dragon"){
     h+='<circle cx="92" cy="'+(cy+r*0.3)+'" r="3" fill="'+ex.deep+'"/><circle cx="108" cy="'+(cy+r*0.3)+'" r="3" fill="'+ex.deep+'"/>';
-    if(stage===3)h+='<path d="M70 '+(cy-16)+' L88 '+(cy-9)+' M130 '+(cy-16)+' L112 '+(cy-9)+'" stroke="'+ex.deep+'" stroke-width="7" stroke-linecap="round"/>';
+    if(stage>=3)h+='<path d="M70 '+(cy-16)+' L88 '+(cy-9)+' M130 '+(cy-16)+' L112 '+(cy-9)+'" stroke="'+ex.deep+'" stroke-width="7" stroke-linecap="round"/>';
     if(stage>=2&&mood==="happy"){
-      var fs=stage===3?1.5:0.85;
+      var fs=stage>=5?2.15:stage>=4?1.8:stage>=3?1.5:0.85;
       h+='<g class="pa-flame"><path transform="translate('+(100+r-2)+" "+(cy+r*0.44)+") scale("+fs+')" d="M0 0 C14 -10 26 -6 38 -18 C40 0 32 14 16 16 C6 17 -3 9 0 0 Z" fill="#FF8A3C" stroke="'+ink+'" stroke-width="'+(3.5/fs)+'" stroke-linejoin="round"/>'
         +'<path transform="translate('+(100+r-2)+" "+(cy+r*0.44)+") scale("+fs+')" d="M4 2 C13 -4 20 -2 27 -9 C28 3 22 11 13 12 C7 12 2 8 4 2 Z" fill="#FFD93D"/></g>';
     }
@@ -3143,7 +3187,7 @@ function petHead(sp,stage,mood,ink,uid){
       h+='<path d="M'+(100-r+4)+" "+(cy-14)+" Q100 "+(cy-r-8)+" "+(100+r-4)+" "+(cy-14)+" L"+(100+r-8)+" "+(cy-2)+" Q100 "+(cy-r+6)+" "+(100-r+8)+" "+(cy-2)+' Z" fill="#2E7FC2" stroke="'+ink+'" stroke-width="3.5" stroke-linejoin="round"/>';
       h+='<path d="M100 '+(cy-r-16)+' C100 '+(cy-r-16)+' 88 '+(cy-r+2)+' 88 '+(cy-r+10)+' C88 '+(cy-r+18)+' 93 '+(cy-r+23)+' 100 '+(cy-r+23)+' C107 '+(cy-r+23)+' 112 '+(cy-r+18)+' 112 '+(cy-r+10)+' C112 '+(cy-r+2)+' 100 '+(cy-r-16)+' 100 '+(cy-r-16)+' Z" fill="#3FA9D9" stroke="'+ink+'" stroke-width="3.5"/>';
     }
-    if(stage===3){
+    if(stage>=3){
       h+='<path d="M'+(100-r+2)+" "+(cy-16)+" Q100 "+(cy-r-10)+" "+(100+r-2)+" "+(cy-16)+" L"+(100+r-6)+" "+(cy-4)+" Q100 "+(cy-r+4)+" "+(100-r+6)+" "+(cy-4)+' Z" fill="#FFD93D" stroke="'+ink+'" stroke-width="4" stroke-linejoin="round"/>';
       h+='<circle class="pa-glow" cx="100" cy="'+(cy-r-12)+'" r="24" fill="url(#pw'+uid+')"/>';
       h+='<path d="M100 '+(cy-r-30)+' C100 '+(cy-r-30)+' 84 '+(cy-r-6)+' 84 '+(cy-r+4)+' C84 '+(cy-r+14)+' 91 '+(cy-r+20)+' 100 '+(cy-r+20)+' C109 '+(cy-r+20)+' 116 '+(cy-r+14)+' 116 '+(cy-r+4)+' C116 '+(cy-r-6)+' 100 '+(cy-r-30)+' 100 '+(cy-r-30)+' Z" fill="#3FA9D9" stroke="'+ink+'" stroke-width="4"/>';
@@ -3152,16 +3196,18 @@ function petHead(sp,stage,mood,ink,uid){
   }else if(sp.id==="bunny"){
     if(stage===1)h+='<polygon points="'+petStarPts(132,48,12)+'" fill="'+sp.accent+'" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round"/>';
     if(stage===2)h+='<path d="M138 30 A15 15 0 1 0 138 58 A11.5 11.5 0 1 1 138 30 Z" fill="'+sp.accent+'" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round"/>';
-    if(stage===3){
+    if(stage>=3){
       h+='<ellipse class="pa-glow" cx="100" cy="'+(cy-r-16)+'" rx="30" ry="9" fill="none" stroke="#FFD93D" stroke-width="6"/>';
-      h+='<polygon points="'+petStarPts(100,cy-r-16,11)+'" fill="'+sp.accent+'" stroke="'+ink+'" stroke-width="2.5" stroke-linejoin="round"/>';
+      if(stage>=4)h+='<ellipse class="pa-halo-pulse" cx="100" cy="'+(cy-r-16)+'" rx="41" ry="12.5" fill="none" stroke="'+sp.accent+'" stroke-width="4" stroke-dasharray="5 7" stroke-linecap="round"/>';
+      h+='<polygon points="'+petStarPts(100,cy-r-16,stage>=5?14:11)+'" fill="'+sp.accent+'" stroke="'+ink+'" stroke-width="2.5" stroke-linejoin="round"/>';
     }
     if(mood!=="sleepy")
       h+='<rect x="94" y="'+(cy+r*0.44+8)+'" width="12" height="11" rx="3" fill="#fff" stroke="'+ink+'" stroke-width="3"/><path d="M100 '+(cy+r*0.44+8)+' L100 '+(cy+r*0.44+19)+'" stroke="'+ink+'" stroke-width="2"/>';
   }else if(sp.id==="tiger"){
-    var wangY=cy-r+(stage===1?16:14),wangK=stage===1?0.9:stage===2?1.05:1.15;
-    if(stage===3){
-      h+='<ellipse class="pa-glow" cx="100" cy="-4" rx="25" ry="7.5" fill="none" stroke="#FFD93D" stroke-width="6"/>';
+    var wangY=cy-r+(stage===1?16:14),wangK=stage===1?0.9:stage===2?1.05:stage>=5?1.4:stage>=4?1.28:1.15;
+    if(stage>=3){
+      h+='<ellipse class="pa-glow" cx="100" cy="-4" rx="'+(stage>=5?34:stage>=4?29:25)+'" ry="7.5" fill="none" stroke="#FFD93D" stroke-width="6"/>';
+      if(stage>=4)h+='<ellipse class="pa-halo-pulse" cx="100" cy="-4" rx="'+(stage>=5?45:39)+'" ry="10.5" fill="none" stroke="'+sp.accent+'" stroke-width="4" stroke-dasharray="5 7" stroke-linecap="round"/>';
       h+='<circle class="pa-glow" cx="100" cy="'+wangY+'" r="24" fill="url(#pw'+uid+')"/>';
     }
     h+='<path transform="translate(100 '+wangY+') scale('+wangK+')" d="M-11 -8 H11 M-8 0 H8 M-13 8 H13 M0 -8 V8" fill="none" stroke="'+ex.deep+'" stroke-width="5" stroke-linecap="round"/>';
@@ -3171,9 +3217,9 @@ function petHead(sp,stage,mood,ink,uid){
     var noseY=cy+r*0.18,noseW=r*0.17;
     h+='<path d="M'+(100-noseW)+" "+noseY+" Q100 "+(noseY-5)+" "+(100+noseW)+" "+noseY+" Q"+(100+noseW*0.45)+" "+(noseY+8)+" 100 "+(noseY+8)+" Q"+(100-noseW*0.45)+" "+(noseY+8)+" "+(100-noseW)+" "+noseY+' Z" fill="#E86A7A" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round"/>';
     if(stage>=2&&mood==="happy"){
-      var fangY=cy+r*0.44-1,fangL=stage===3?15:10;
+      var fangY=cy+r*0.44-1,fangL=stage>=5?19:stage>=4?17:stage>=3?15:10;
       h+='<path d="M107 '+fangY+" L112 "+(fangY+fangL)+" L117 "+(fangY+1)+' Z" fill="#fff" stroke="'+ink+'" stroke-width="2.5" stroke-linejoin="round"/>';
-      if(stage===3)h+='<path d="M93 '+fangY+" L88 "+(fangY+fangL)+" L83 "+(fangY+1)+' Z" fill="#fff" stroke="'+ink+'" stroke-width="2.5" stroke-linejoin="round"/>';
+      if(stage>=3)h+='<path d="M93 '+fangY+" L88 "+(fangY+fangL)+" L83 "+(fangY+1)+' Z" fill="#fff" stroke="'+ink+'" stroke-width="2.5" stroke-linejoin="round"/>';
     }
   }
   /* held items in the raised / heroic hand */
@@ -3182,10 +3228,41 @@ function petHead(sp,stage,mood,ink,uid){
     if(sp.id==="princess")h+=petHeartPath(176,40,1.05,"#FF5A8A")+petSpark(190,26,8,"#FFE873",0.4);
     else h+='<polygon points="'+petStarPts(176,40,16)+'" fill="'+sp.accent+'" stroke="'+ink+'" stroke-width="3" stroke-linejoin="round"/>'+petSpark(190,24,8,"#FFE873",0.4);
   }
-  if((sp.id==="princess"||sp.id==="bunny")&&stage===3){
+  if((sp.id==="princess"||sp.id==="bunny")&&stage>=3){
     h+='<path d="M167 158 L186 104" stroke="#B07A3F" stroke-width="7" stroke-linecap="round"/>';
-    if(sp.id==="princess")h+=petHeartPath(189,92,1.35,"#FF5A8A")+petSpark(172,72,9,"#FFE873",0.2)+petSpark(196,116,7,"#FFE873",0.9);
-    else h+='<polygon points="'+petStarPts(188,90,19)+'" fill="'+sp.accent+'" stroke="'+ink+'" stroke-width="3.5" stroke-linejoin="round"/>'+petSpark(168,70,9,"#FFE873",0.2);
+    if(sp.id==="princess")h+=petHeartPath(189,92,stage>=5?1.65:stage>=4?1.5:1.35,"#FF5A8A")+petSpark(172,72,9,"#FFE873",0.2)+petSpark(196,116,7,"#FFE873",0.9);
+    else h+='<polygon points="'+petStarPts(188,90,stage>=5?24:stage>=4?21:19)+'" fill="'+sp.accent+'" stroke="'+ink+'" stroke-width="3.5" stroke-linejoin="round"/>'+petSpark(168,70,9,"#FFE873",0.2);
+  }
+  return h;
+}
+/* Stage 4/5 front effects: orbiting elemental orbs (3, then 5), a ground
+   ring, and at the legendary stage a golden pedestal cloud. */
+function petLegendFx(sp,stage,ink){
+  if(stage<4)return "";
+  var h="";
+  h+='<ellipse cx="100" cy="191" rx="'+(stage>=5?74:64)+'" ry="10" fill="none" stroke="'+(stage>=5?"#FFD93D":sp.accent)+'" stroke-width="4" stroke-dasharray="7 6" stroke-linecap="round" opacity=".9"/>';
+  if(stage>=5){
+    h+='<g fill="#FFF6D8" stroke="'+ink+'" stroke-width="3.5"><ellipse cx="58" cy="188" rx="26" ry="10"/><ellipse cx="100" cy="192" rx="34" ry="11"/><ellipse cx="142" cy="188" rx="26" ry="10"/></g>';
+    h+='<polygon points="'+petStarPts(100,182,9)+'" fill="#FFD93D" stroke="'+ink+'" stroke-width="2.5" stroke-linejoin="round"/>';
+  }
+  var orbN=stage>=5?5:3,orbR=stage>=5?90:86;
+  h+='<g class="'+(stage>=5?"pa-orbit":"pa-orbit-rev")+'">';
+  for(var i=0;i<orbN;i++){
+    var a=-Math.PI/2+i/orbN*Math.PI*2;
+    var ox=(100+orbR*Math.cos(a)).toFixed(1),oy=(102+orbR*0.94*Math.sin(a)).toFixed(1);
+    h+='<circle class="pa-glow" cx="'+ox+'" cy="'+oy+'" r="13" fill="'+sp.accent+'" opacity=".45"/>';
+    h+='<circle cx="'+ox+'" cy="'+oy+'" r="8.5" fill="'+sp.accent+'" stroke="'+ink+'" stroke-width="3"/>';
+    h+='<circle cx="'+(ox-2.5)+'" cy="'+(oy-2.5)+'" r="2.6" fill="#fff"/>';
+  }
+  h+="</g>";
+  if(stage>=5){
+    h+='<g class="pa-orbit-rev">';
+    for(var j=0;j<4;j++){
+      var a2=Math.PI/4+j/4*Math.PI*2;
+      var sx2=Math.round((100+72*Math.cos(a2))*10)/10,sy2=Math.round((102+68*Math.sin(a2))*10)/10;
+      h+='<polygon points="'+petStarPts(sx2,sy2,10)+'" fill="#FFE873" stroke="'+ink+'" stroke-width="2.5" stroke-linejoin="round"/>';
+    }
+    h+="</g>";
   }
   return h;
 }
@@ -3201,15 +3278,18 @@ function petSvg(spId,stage,mood){
   if(stage===0){
     h+=petEgg(sp,ink,uid);
   }else{
-    h+='<ellipse class="'+(stage===3?"pa-shadow":"")+'" cx="100" cy="190" rx="'+(stage===3?58:50)+'" ry="9" fill="rgba(38,50,77,.16)"/>';
-    h+='<g class="'+(stage===3?"pa-float":"pa-breathe")+'">';
+    h+='<ellipse class="'+(stage>=3?"pa-shadow":"")+'" cx="100" cy="190" rx="'+(stage>=3?58:50)+'" ry="9" fill="rgba(38,50,77,.16)"/>';
+    h+='<g class="'+(stage>=3?"pa-float":"pa-breathe")+(stage>=5?" pa-legend":"")+'">';
     h+=petBehind(sp,stage,ink,uid);
     h+=petBody(sp,stage,ink,uid);
     h+=petHead(sp,stage,mood,ink,uid);
     h+="</g>";
+    h+=petLegendFx(sp,stage,ink);
     if(stage===1)h+=petSpark(30,110,8,sp.accent,0.3)+petSpark(172,96,7,"#FFE873",1);
     if(stage===2)h+=petSpark(24,66,9,sp.accent,0)+petSpark(178,120,8,"#FFE873",0.8)+petSpark(36,160,7,sp.accent,1.4);
-    if(stage===3)h+=petSpark(18,40,10,"#FFE873",0)+petSpark(184,34,9,sp.accent,0.6)+petSpark(14,140,8,sp.accent,1.1)+petSpark(188,168,9,"#FFE873",1.6)+petSpark(100,6,8,"#FFE873",0.9);
+    if(stage>=3)h+=petSpark(18,40,10,"#FFE873",0)+petSpark(184,34,9,sp.accent,0.6)+petSpark(14,140,8,sp.accent,1.1)+petSpark(188,168,9,"#FFE873",1.6)+petSpark(100,6,8,"#FFE873",0.9);
+    if(stage>=4)h+=petSpark(30,86,9,"#FFE873",0.35)+petSpark(172,80,9,sp.accent,1.25)+petSpark(100,178,8,"#FFE873",0.8);
+    if(stage>=5)h+=petSpark(52,22,10,"#FFE873",0.15)+petSpark(150,18,10,sp.accent,0.95)+petSpark(8,96,9,"#FFE873",1.45)+petSpark(194,100,9,"#FFE873",0.55);
   }
   if(mood==="sleepy"&&stage>0)
     h+='<text x="152" y="52" font-size="25" font-weight="900" fill="#7C9BD6">Z</text><text x="170" y="34" font-size="17" font-weight="900" fill="#7C9BD6">z</text>';
@@ -3250,8 +3330,12 @@ function foodBadge(p){
 }
 function xpBarHtml(p){
   var info=petInfo(p);
+  var evoLine=info.xpToEvo==null
+    ?'<p style="font-weight:900;margin:4px 0 0;font-size:14px">👑 傳說型態達成，已經是最終進化了！</p>'
+    :'<p class="dim" style="font-weight:800;margin:4px 0 0;font-size:14px">距離進化成下一階（第 '+(info.stage+2)+" 階）還差 "+info.xpToEvo+" 經驗值，約再餵 "+info.foodToEvo+" 份飼料</p>";
   return '<div class="xpbar" role="progressbar" aria-valuenow="'+info.pct+'" aria-valuemin="0" aria-valuemax="100" aria-label="寵物經驗值"><div style="width:'+info.pct+'%"></div></div>'
-    +'<p class="dim" style="font-weight:800;margin:6px 0 0;font-size:14px">經驗值 '+info.xpIn+" / "+info.xpNeed+" · 再餵 "+Math.max(1,Math.ceil((info.xpNeed-info.xpIn)/10))+" 份飼料就升級</p>";
+    +'<p class="dim" style="font-weight:800;margin:6px 0 0;font-size:14px">經驗值 '+info.xpIn+" / "+info.xpNeed+" · 再餵 "+Math.max(1,Math.ceil((info.xpNeed-info.xpIn)/10))+" 份飼料就升級</p>"
+    +evoLine;
 }
 function feedButtons(p,small){
   var info=petInfo(p),food=info.pet.food||0;
@@ -3272,6 +3356,7 @@ function feedButtons(p,small){
   return (isBedtimeNow()?'<p class="dim" style="font-weight:800;margin:0 0 8px">🌙 牠睡著了，大人可以繼續，也可以選擇不打擾牠。</p>':"")
     +'<div class="row" style="flex-wrap:wrap;justify-content:center">'
     +'<button type="button" class="btn-pop" style="background:#5FD068;color:#123d1c;padding:'+(small?"10px 20px":"13px 26px")+'" data-act="pet-feed" data-val="'+p.id+':1">餵 1 份飼料</button>'
+    +(food>=10?'<button type="button" class="btn-pop" style="background:var(--surface);padding:'+(small?"10px 20px":"13px 26px")+'" data-act="pet-feed" data-val="'+p.id+':10">餵 10 份</button>':"")
     +(food>1?'<button type="button" class="btn-pop" style="background:var(--surface);padding:'+(small?"10px 20px":"13px 26px")+'" data-act="pet-feed" data-val="'+p.id+':all">全部餵完（'+food+" 份）</button>":"")
     +"</div>";
 }
@@ -3288,7 +3373,7 @@ function petCardHtml(p){
   return '<section class="pop-card'+(night?" pet-night":"")+'" style="padding:22px;margin-top:16px;text-align:center" aria-label="我的寵物">'
     +'<div class="row" style="justify-content:center;flex-wrap:wrap"><h2 style="font-size:22px">'+esc(info.pet.name||info.species.name)+"</h2>"
     +'<span class="mood-pill">'+esc(info.mood.label)+"</span>"+foodBadge(p)+"</div>"
-    +'<p class="dim" style="font-weight:900;margin:4px 0 0">'+esc(info.species.name)+" · "+esc(petFormName(info))+"（"+PET_STAGE_LABEL[info.stage]+"） · Lv."+info.level
+    +'<p class="dim" style="font-weight:900;margin:4px 0 0">'+esc(info.species.name)+" · "+esc(petFormName(info))+"（"+PET_STAGE_LABEL[info.stage]+" · 第 "+(info.stage+1)+" 階／共 6 階） · Lv."+info.level
     +(s.streak>=2?" · 連續 "+s.streak+" 天":"")+"</p>"
     +'<button type="button" class="pet-tap-btn" data-act="pet-tap" data-val="'+p.id+'" aria-label="點一點'+esc(info.pet.name||info.species.name)+'，牠會跟你說話" style="margin-top:48px">'+(night?sleepPetArt(p,190):petArt(p,190))+"</button>"
     +'<p class="dim" style="font-weight:800;font-size:13px;margin:2px 0 8px">'+(night?"🌙 牠睡著了，輕輕的，不要吵醒牠。":"點一點牠，牠會跳起來跟你說英文喔！")+"</p>"
@@ -3361,19 +3446,19 @@ function evoOverlayHtml(){
   if(!evoNotice)return "";
   var p=profileById(evoNotice.pid);if(!p){evoNotice=null;return "";}
   var info=petInfo(p);
-  var title=evoNotice.stage===1?"孵化了！":"進化了！";
+  var title=evoNotice.stage===1?"孵化了！":evoNotice.stage>=5?"傳說進化了！":evoNotice.stage===4?"威風進化了！":"進化了！";
   return '<div class="evo-overlay" role="dialog" aria-modal="true" data-zy="'+p.id+'" aria-label="寵物'+title+'">'
     +'<div class="pop-card evo-card">'+confettiHtml()+'<div class="evo-rays" aria-hidden="true"></div>'
     +'<div class="row" style="justify-content:center;align-items:flex-end;gap:4px;position:relative;margin-top:8px">'
-    +'<span style="text-align:center;opacity:.75"><span class="pet-svg" style="width:78px;height:78px">'+petSvg(info.species.id,Math.max(0,info.stage-1),"happy")+'</span>'
-    +'<span class="dim" style="display:block;font-weight:900;font-size:12px">'+PET_FORM[info.species.id][Math.max(0,info.stage-1)]+"</span></span>"
+    +'<span style="text-align:center;opacity:.75"><span class="pet-svg" style="width:78px;height:78px">'+petSvg(info.species.id,Math.max(0,evoNotice.fromStage==null?info.stage-1:evoNotice.fromStage),"happy")+'</span>'
+    +'<span class="dim" style="display:block;font-weight:900;font-size:12px">'+PET_FORM[info.species.id][Math.max(0,evoNotice.fromStage==null?info.stage-1:evoNotice.fromStage)]+"</span></span>"
     +'<span style="font-size:24px;font-weight:900;padding-bottom:34px">→</span>'
     +'<span class="evo-transform" style="display:inline-block">'+petArt(p,196)+"</span></div>"
     +'<h2 style="font-size:30px;position:relative;margin-top:6px">'+esc(info.pet.name||info.species.name)+" "+title+"</h2>"
     +'<p style="font-weight:900;font-size:19px;position:relative;margin:4px 0 0">變成「'+esc(petFormName(info))+"」了！</p>"
     +'<p class="dim" style="font-weight:800;position:relative;margin:4px 0 0">'+esc(info.species.name)+" · "+PET_STAGE_LABEL[info.stage]+" · Lv."+info.level+"</p>"
     +'<p style="font-weight:800;position:relative">'+esc(PET_EVO_DESC[info.species.id][info.stage])+"</p>"
-    +'<p class="dim" style="font-weight:800;position:relative">繼續每天練英文、餵飼料，牠還會再長大，題目也會跟著變有挑戰！</p>'
+    +'<p class="dim" style="font-weight:800;position:relative">'+(info.stage>=5?"已經是傳說型態了！繼續每天練英文，讓牠陪你一起變強！":"繼續每天練英文、餵飼料，牠還會再長大，題目也會跟著變有挑戰！")+"</p>"
     +'<button type="button" class="btn-pop" style="background:var(--volt);color:var(--on-volt);padding:14px 36px;font-size:19px;position:relative" data-act="evo-close">太棒了！</button>'
     +"</div></div>";
 }
@@ -3389,7 +3474,7 @@ var ZY_GROUPS={"ㄧ":"一伊依医衣醫","ㄉㄧㄥ":"丁叮盯釘钉","ㄑㄧ"
 var ZY_CHAR={};
 Object.keys(ZY_GROUPS).forEach(function(sy){var cs=ZY_GROUPS[sy];for(var i=0;i<cs.length;i++)ZY_CHAR[cs[i]]=sy;});
 /* Taiwan / context readings that differ from the dictionary default */
-var ZY_CHAR_OVERRIDE={"姊":"ㄐㄧㄝˇ","誰":"ㄕㄟˊ","背":"ㄅㄟ","呱":"ㄍㄨㄚ","子":"ㄗ˙","地":"ㄉㄜ˙","喔":"ㄛ˙"};
+var ZY_CHAR_OVERRIDE={"姊":"ㄐㄧㄝˇ","誰":"ㄕㄟˊ","背":"ㄅㄟ","呱":"ㄍㄨㄚ","子":"ㄗ˙","地":"ㄉㄜ˙","喔":"ㄛ˙","霆":"ㄊㄧㄥˊ","虹":"ㄏㄨㄥˊ","熾":"ㄔˋ"};
 Object.keys(ZY_CHAR_OVERRIDE).forEach(function(c){ZY_CHAR[c]=ZY_CHAR_OVERRIDE[c];});
 /* phrase readings: polyphones, neutral tones and sandhi in this app's wording */
 var ZY_PHRASES={
